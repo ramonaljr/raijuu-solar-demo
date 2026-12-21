@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { motion, useReducedMotion, useSpring } from "motion/react";
 import { ArrowRight, Battery, ShieldCheck, SunMedium, Zap } from "lucide-react";
+import { ScrollcraftMagnet } from "@/components/premium/scrollcraft-primitives";
 import {
   SOLAR_CALCULATOR_CONFIG,
   estimateSolarSystem,
@@ -59,11 +60,17 @@ const formatKw = (v: number) => `${v.toFixed(1)} kW`;
 const formatYears = (v: number) => `${v.toFixed(1)} yrs`;
 
 export function SavingsCalculator() {
-  const prefersReducedMotion = useReducedMotion() ?? false;
+  const rawReducedMotion = useReducedMotion() ?? false;
+  const [mounted, setMounted] = useState(false);
+  const prefersReducedMotion = mounted && rawReducedMotion;
   const [monthlyBill, setMonthlyBill] = useState<number>(340);
   const [propertyType, setPropertyType] = useState<PropertyType>("residential");
   const [roofShade, setRoofShade] = useState<RoofShade>("full-sun");
   const [includeBattery, setIncludeBattery] = useState<boolean>(true);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const estimate = useMemo(
     () =>
@@ -516,18 +523,20 @@ export function SavingsCalculator() {
                 qualification funnel.
               </p>
 
-              <Link
-                href={`/funnel?bill=${monthlyBill}&type=${propertyType}&shade=${roofShade}&battery=${includeBattery ? "1" : "0"}`}
-                className="group inline-flex shrink-0 items-center justify-center gap-3 rounded-[4px] bg-mint py-2 pl-5 pr-2 text-[12px] font-semibold uppercase tracking-[0.05em] text-obsidian transition-colors hover:bg-mint-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint focus-visible:ring-offset-2 focus-visible:ring-offset-forest"
-              >
-                <span>Lock in this estimate</span>
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-[3px] bg-white text-obsidian">
-                  <ArrowRight
-                    className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
-                    aria-hidden="true"
-                  />
-                </span>
-              </Link>
+              <ScrollcraftMagnet>
+                <Link
+                  href={`/funnel?bill=${monthlyBill}&type=${propertyType}&shade=${roofShade}&battery=${includeBattery ? "1" : "0"}`}
+                  className="group inline-flex shrink-0 items-center justify-center gap-3 rounded-[4px] bg-mint py-2 pl-5 pr-2 text-[12px] font-semibold uppercase tracking-[0.05em] text-obsidian transition-colors hover:bg-mint-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint focus-visible:ring-offset-2 focus-visible:ring-offset-forest"
+                >
+                  <span>Lock in this estimate</span>
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-[3px] bg-white text-obsidian">
+                    <ArrowRight
+                      className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    />
+                  </span>
+                </Link>
+              </ScrollcraftMagnet>
             </div>
           </div>
         </motion.div>

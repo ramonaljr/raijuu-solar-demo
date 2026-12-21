@@ -172,7 +172,7 @@ export function SiteFooter({ tone = "dark" }: SiteFooterProps) {
                         : "text-white/75 hover:text-mint"
                     }`}
                   >
-                    Lead Funnel + AI
+                    Funnel + CRM Demo
                   </Link>
                 </li>
               </ul>

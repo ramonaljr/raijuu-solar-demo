@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { motion, useReducedMotion, useScroll } from "motion/react";
 import {
   BatteryCharging,
   Home,
@@ -112,13 +112,39 @@ function pulseDurationSec(kwAbs: number): number {
 export function EnergySimulator() {
   const rawReducedMotion = useReducedMotion() ?? false;
   const [mounted, setMounted] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(false);
   const prefersReducedMotion = mounted && rawReducedMotion;
   const [hour, setHour] = useState<number>(13);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [scrollSync, setScrollSync] = useState<boolean>(true);
+  const trackRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setMounted(true);
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setIsDesktop(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
   }, []);
+
+  const enableScrollClock = mounted && isDesktop && !prefersReducedMotion;
+
+  const { scrollYProgress: clockProgress } = useScroll({
+    target: trackRef,
+    offset: ["start start", "end end"],
+  });
+
+  // Bespoke Signature Move: Scroll-Linked 24h Solar Clock (6.5 -> 22.5)
+  useEffect(() => {
+    if (!enableScrollClock || !scrollSync) return;
+    const unsubscribe = clockProgress.on("change", (p) => {
+      const target = 6.5 + p * 16;
+      const quantized = Math.round(target * 5) / 5;
+      setHour((prev) => (Math.abs(prev - quantized) >= 0.2 ? quantized : prev));
+    });
+    return unsubscribe;
+  }, [clockProgress, enableScrollClock, scrollSync]);
 
   const point = useMemo(() => interpolateEnergy(hour), [hour]);
 
@@ -204,15 +230,29 @@ export function EnergySimulator() {
     const rect = event.currentTarget.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
     const snapped = Math.round(ratio * 46) / 2;
+    setScrollSync(false);
     setIsPlaying(false);
     setHour(snapped);
   };
 
   return (
+    <div
+      ref={trackRef}
+      className={enableScrollClock ? "relative lg:h-[215svh]" : "relative"}
+    >
+      <div
+        className={
+          enableScrollClock
+            ? "lg:sticky lg:top-0 lg:min-h-[100svh] lg:flex lg:flex-col lg:justify-center"
+            : ""
+        }
+      >
     <section
       id="energy-flow"
       aria-labelledby="energy-flow-heading"
-      className={`relative overflow-hidden border-y py-20 transition-colors duration-700 ease-out sm:py-28 ${surfaceClass}`}
+      className={`relative overflow-hidden border-y py-16 transition-colors duration-700 ease-out sm:py-20 ${
+        enableScrollClock ? "lg:min-h-[100svh] lg:flex lg:flex-col lg:justify-center lg:pt-24 lg:pb-12" : ""
+      } ${surfaceClass}`}
     >
       {/* Smooth ambient daylight-to-night gradient backdrop */}
       <div
@@ -296,20 +336,44 @@ export function EnergySimulator() {
             </h2>
           </div>
 
-          <div
-            className={`inline-flex items-center gap-3 self-start rounded-full border px-4 py-2 font-mono text-xs tabular-nums transition-colors duration-500 lg:self-auto ${
-              isLightMode
-                ? "border-stone-border bg-white/75 text-ink"
-                : "border-white/15 bg-white/[0.06] text-limestone"
-            }`}
-          >
-            <span
-              className={`h-2 w-2 rounded-full ${phaseMeta[point.phase].dot}`}
-              aria-hidden="true"
-            />
-            <span className="font-semibold">{formatHour24(point.hour)}</span>
-            <span className={mutedText}>·</span>
-            <span className={mutedText}>{phaseMeta[point.phase].label}</span>
+          <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
+            {enableScrollClock &&
+              (scrollSync ? (
+                <span className="inline-flex items-center gap-2 rounded-full border border-mint/40 bg-mint/12 px-3.5 py-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-mint-deep">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-mint motion-safe:animate-pulse"
+                    aria-hidden="true"
+                  />
+                  Scroll-Synced Solar Clock
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsPlaying(false);
+                    setScrollSync(true);
+                  }}
+                  className="inline-flex items-center gap-2 rounded-full border border-current/20 px-3.5 py-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] opacity-80 transition-opacity hover:opacity-100"
+                >
+                  Manual Mode · Resume scroll sync
+                </button>
+              ))}
+
+            <div
+              className={`inline-flex items-center gap-3 rounded-full border px-4 py-2 font-mono text-xs tabular-nums transition-colors duration-500 ${
+                isLightMode
+                  ? "border-stone-border bg-white/75 text-ink"
+                  : "border-white/15 bg-white/[0.06] text-limestone"
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${phaseMeta[point.phase].dot}`}
+                aria-hidden="true"
+              />
+              <span className="font-semibold">{formatHour24(point.hour)}</span>
+              <span className={mutedText}>·</span>
+              <span className={mutedText}>{phaseMeta[point.phase].label}</span>
+            </div>
           </div>
         </motion.div>
 
@@ -735,7 +799,10 @@ export function EnergySimulator() {
 
                 <button
                   type="button"
-                  onClick={() => setIsPlaying((prev) => !prev)}
+                  onClick={() => {
+                    setScrollSync(false);
+                    setIsPlaying((prev) => !prev);
+                  }}
                   aria-pressed={isPlaying}
                   className="inline-flex items-center gap-2 rounded-full bg-solar-amber px-4 py-2.5 text-xs font-semibold tracking-[-0.01em] text-basalt transition-colors hover:bg-solar-amber-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-solar-amber"
                 >
@@ -828,6 +895,7 @@ export function EnergySimulator() {
                     step={0.5}
                     value={hour}
                     onChange={(event) => {
+                      setScrollSync(false);
                       setIsPlaying(false);
                       setHour(parseFloat(event.target.value));
                     }}
@@ -852,6 +920,7 @@ export function EnergySimulator() {
                       key={preset.label}
                       type="button"
                       onClick={() => {
+                        setScrollSync(false);
                         setIsPlaying(false);
                         setHour(preset.hour);
                       }}
@@ -924,5 +993,7 @@ export function EnergySimulator() {
         </div>
       </div>
     </section>
+      </div>
+    </div>
   );
 }

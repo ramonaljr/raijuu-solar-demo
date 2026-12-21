@@ -14,25 +14,100 @@ import { MEDIA, SPACES_TABS } from "@/lib/solvale-data";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
+function AnimatedMetric({
+  target,
+  decimals = 0,
+  prefix = "",
+  suffix = "",
+  reduceMotion,
+}: {
+  target: number;
+  decimals?: number;
+  prefix?: string;
+  suffix?: string;
+  reduceMotion: boolean;
+}) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const startedRef = useRef(false);
+  const finalText = `${prefix}${decimals > 0 ? target.toFixed(decimals) : Math.round(target).toLocaleString("en-US")}${suffix}`;
+  const [text, setText] = useState(finalText);
+
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || reduceMotion || startedRef.current) {
+      setText(finalText);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting || startedRef.current) return;
+        startedRef.current = true;
+        observer.disconnect();
+        const start = performance.now();
+        const duration = 900;
+        const tick = (now: number) => {
+          const progress = Math.min(1, (now - start) / duration);
+          const eased = 1 - Math.pow(1 - progress, 3);
+          const current = target * eased;
+          const formatted =
+            decimals > 0
+              ? current.toFixed(decimals)
+              : Math.round(current).toLocaleString("en-US");
+          setText(`${prefix}${formatted}${suffix}`);
+          if (progress < 1) {
+            requestAnimationFrame(tick);
+          } else {
+            setText(finalText);
+          }
+        };
+        requestAnimationFrame(tick);
+      },
+      { threshold: 0.35 }
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [target, decimals, prefix, suffix, reduceMotion, finalText]);
+
+  return <span ref={ref}>{text}</span>;
+}
+
 export function AboutSpaces() {
   const rawReducedMotion = useReducedMotion() ?? false;
   const [mounted, setMounted] = useState(false);
   const prefersReducedMotion = mounted && rawReducedMotion;
   const aboutRef = useRef<HTMLElement | null>(null);
+  const spacesMediaRef = useRef<HTMLDivElement | null>(null);
   const [activeSpaceId, setActiveSpaceId] = useState<string>(SPACES_TABS[0].id);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
+  // Act 2a: Opposing 3-Plane Scroll Parallax on #about collage
   const { scrollYProgress } = useScroll({
     target: aboutRef,
     offset: ["start end", "end start"],
   });
-
   const leftColY = useTransform(scrollYProgress, [0, 1], [18, -18]);
   const rightColY = useTransform(scrollYProgress, [0, 1], [-18, 18]);
   const badgeY = useTransform(scrollYProgress, [0, 1], [22, -26]);
+
+  // Act 2b: Continuous Scroll-Linked Clip-Path Reveal Wipe on #spaces showcase frame
+  const { scrollYProgress: spacesProgress } = useScroll({
+    target: spacesMediaRef,
+    offset: ["start end", "center center"],
+  });
+  const spacesClipPath = useTransform(
+    spacesProgress,
+    [0, 0.85],
+    [
+      "inset(6% 3% 6% 3% round 24px)",
+      "inset(0% 0% 0% 0% round 16px)",
+    ]
+  );
+  const spacesScale = useTransform(spacesProgress, [0, 0.85], [1.06, 1]);
 
   const activeSpace =
     SPACES_TABS.find((t) => t.id === activeSpaceId) ?? SPACES_TABS[0];
@@ -80,7 +155,7 @@ export function AboutSpaces() {
                 Avg. Bill Offset
               </div>
               <p className="mt-1 font-mono text-3xl font-semibold tracking-[-0.03em] text-mint tabular-nums">
-                91%
+                <AnimatedMetric target={91} suffix="%" reduceMotion={prefersReducedMotion} />
               </p>
             </motion.div>
           </div>
@@ -116,7 +191,7 @@ export function AboutSpaces() {
                   Installed
                 </dt>
                 <dd className="mt-1 font-mono text-2xl font-semibold tracking-[-0.02em] text-ink tabular-nums">
-                  640+
+                  <AnimatedMetric target={640} suffix="+" reduceMotion={prefersReducedMotion} />
                 </dd>
               </div>
               <div>
@@ -124,7 +199,7 @@ export function AboutSpaces() {
                   Capacity
                 </dt>
                 <dd className="mt-1 font-mono text-2xl font-semibold tracking-[-0.02em] text-ink tabular-nums">
-                  9.4 MW
+                  <AnimatedMetric target={9.4} decimals={1} suffix=" MW" reduceMotion={prefersReducedMotion} />
                 </dd>
               </div>
               <div>
@@ -132,7 +207,7 @@ export function AboutSpaces() {
                   Coverage
                 </dt>
                 <dd className="mt-1 font-mono text-2xl font-semibold tracking-[-0.02em] text-mint-deep tabular-nums">
-                  25 yrs
+                  <AnimatedMetric target={25} suffix=" yrs" reduceMotion={prefersReducedMotion} />
                 </dd>
               </div>
             </dl>
@@ -155,7 +230,7 @@ export function AboutSpaces() {
         </div>
       </section>
 
-      {/* 2. #spaces — What We Power Interactive Showcase */}
+      {/* 2. #spaces — What We Power Interactive Showcase with Continuous Clip-Path Wipe */}
       <section
         id="spaces"
         aria-labelledby="spaces-heading"
@@ -171,7 +246,7 @@ export function AboutSpaces() {
               id="spaces-heading"
               className="mt-4 text-[clamp(2.2rem,4.2vw,3.45rem)] font-semibold leading-[1.06] tracking-[-0.035em] text-ink"
             >
-              We bring renewable energy to every space
+              Engineered for every roof &amp; fleet
             </h2>
           </div>
 
@@ -208,89 +283,117 @@ export function AboutSpaces() {
           </div>
         </div>
 
-        {/* Crossfade Showcase Media Card */}
-        <div className="relative mt-10 overflow-hidden rounded-2xl border border-line bg-obsidian">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeSpace.id}
-              initial={
-                prefersReducedMotion
-                  ? { opacity: 0 }
-                  : { opacity: 0, scale: 0.985 }
-              }
-              animate={{ opacity: 1, scale: 1 }}
-              exit={
-                prefersReducedMotion
-                  ? { opacity: 0 }
-                  : { opacity: 0, scale: 1.01 }
-              }
-              transition={{ duration: 0.35, ease: EASE }}
-              className="relative aspect-[16/9] min-h-[340px] w-full overflow-hidden md:aspect-[21/9]"
-            >
-              {activeSpace.mediaType === "video" && mounted && !prefersReducedMotion ? (
-                <video
-                  src={activeSpace.mediaSrc}
-                  poster={activeSpace.posterSrc}
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
-                  preload="metadata"
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <img
-                  src={
-                    activeSpace.mediaType === "video"
-                      ? activeSpace.posterSrc ?? activeSpace.mediaSrc
-                      : activeSpace.mediaSrc
-                  }
-                  alt={activeSpace.mediaAlt}
-                  className="h-full w-full object-cover"
-                />
-              )}
+        {/* Continuous Scroll-Linked Clip-Path Wipe Wrapper */}
+        <motion.div
+          ref={spacesMediaRef}
+          style={prefersReducedMotion ? undefined : { clipPath: spacesClipPath }}
+          className="relative mt-10 overflow-hidden rounded-2xl border border-line bg-obsidian will-change-[clip-path]"
+        >
+          <motion.div
+            style={prefersReducedMotion ? undefined : { scale: spacesScale }}
+            className="origin-center will-change-transform"
+          >
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeSpace.id}
+                initial={
+                  prefersReducedMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, scale: 0.985 }
+                }
+                animate={{ opacity: 1, scale: 1 }}
+                exit={
+                  prefersReducedMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, scale: 1.01 }
+                }
+                transition={{ duration: 0.35, ease: EASE }}
+                className="relative aspect-[16/9] min-h-[340px] w-full overflow-hidden md:aspect-[21/9]"
+              >
+                {activeSpace.mediaType === "video" && mounted && !prefersReducedMotion ? (
+                  <video
+                    src={activeSpace.mediaSrc}
+                    poster={activeSpace.posterSrc}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    preload="metadata"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <img
+                    src={
+                      activeSpace.mediaType === "video"
+                        ? activeSpace.posterSrc ?? activeSpace.mediaSrc
+                        : activeSpace.mediaSrc
+                    }
+                    alt={activeSpace.mediaAlt}
+                    className="h-full w-full object-cover"
+                  />
+                )}
 
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0"
-                style={{
-                  background:
-                    "linear-gradient(180deg, rgba(5,5,5,0.12) 0%, rgba(5,5,5,0.45) 55%, rgba(5,5,5,0.9) 100%)",
-                }}
-              />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background:
+                      "linear-gradient(180deg, rgba(5,5,5,0.12) 0%, rgba(5,5,5,0.45) 55%, rgba(5,5,5,0.9) 100%)",
+                  }}
+                />
 
-              <div className="absolute inset-x-0 bottom-0 flex flex-col gap-5 p-6 text-white sm:flex-row sm:items-end sm:justify-between sm:p-10">
-                <div className="max-w-xl">
-                  <h3 className="text-2xl font-semibold tracking-[-0.025em] sm:text-3xl">
-                    {activeSpace.headline}
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-white/80 sm:text-base">
-                    {activeSpace.description}
-                  </p>
+                {/* Floating Live Telemetry Pill */}
+                <div className="absolute left-5 top-5 z-10 inline-flex items-center gap-2 rounded-full border border-white/15 bg-obsidian/70 px-3.5 py-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-white/95 backdrop-blur-md sm:left-8 sm:top-8">
+                  <span
+                    className="h-2 w-2 rounded-full bg-mint motion-safe:animate-pulse"
+                    aria-hidden="true"
+                  />
+                  <span>{activeSpace.telemetryBadge}</span>
                 </div>
 
-                <div className="flex shrink-0 gap-3">
-                  <div className="rounded-lg border border-white/15 bg-obsidian/70 px-4 py-3 backdrop-blur-md">
-                    <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-white/60">
-                      {activeSpace.statLabel}
-                    </span>
-                    <span className="mt-0.5 block font-mono text-xl font-semibold text-mint tabular-nums">
-                      {activeSpace.statValue}
-                    </span>
+                <div className="absolute inset-x-0 bottom-0 flex flex-col gap-5 p-6 text-white sm:flex-row sm:items-end sm:justify-between sm:p-10">
+                  <div className="max-w-xl">
+                    <h3 className="text-2xl font-semibold tracking-[-0.025em] sm:text-3xl">
+                      {activeSpace.headline}
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-white/80 sm:text-base">
+                      {activeSpace.description}
+                    </p>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {activeSpace.highlights.map((chip) => (
+                        <span
+                          key={chip}
+                          className="rounded-full border border-white/20 bg-white/10 px-3 py-1 font-mono text-[10.5px] uppercase tracking-[0.08em] text-white/90 backdrop-blur-sm"
+                        >
+                          {chip}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                  <div className="rounded-lg border border-white/15 bg-obsidian/70 px-4 py-3 backdrop-blur-md">
-                    <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-white/60">
-                      {activeSpace.secondaryLabel}
-                    </span>
-                    <span className="mt-0.5 block font-mono text-xl font-semibold text-white tabular-nums">
-                      {activeSpace.secondaryValue}
-                    </span>
+
+                  <div className="flex shrink-0 gap-3">
+                    <div className="rounded-lg border border-white/15 bg-obsidian/70 px-4 py-3 backdrop-blur-md">
+                      <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-white/60">
+                        {activeSpace.statLabel}
+                      </span>
+                      <span className="mt-0.5 block font-mono text-xl font-semibold text-mint tabular-nums">
+                        {activeSpace.statValue}
+                      </span>
+                    </div>
+                    <div className="rounded-lg border border-white/15 bg-obsidian/70 px-4 py-3 backdrop-blur-md">
+                      <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-white/60">
+                        {activeSpace.secondaryLabel}
+                      </span>
+                      <span className="mt-0.5 block font-mono text-xl font-semibold text-white tabular-nums">
+                        {activeSpace.secondaryValue}
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </motion.div>
-          </AnimatePresence>
-        </div>
+              </motion.div>
+            </AnimatePresence>
+          </motion.div>
+        </motion.div>
       </section>
     </div>
   );

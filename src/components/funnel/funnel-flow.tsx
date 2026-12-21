@@ -116,7 +116,7 @@ const STEP_LABELS = [
   "Contact",
 ] as const;
 
-interface SubmissionSnapshot {
+export interface SubmissionSnapshot {
   answers: SolarLeadAnswers;
   scoring: LeadScoreResult;
   estimate: SolarEstimateResult;
@@ -124,10 +124,26 @@ interface SubmissionSnapshot {
   sms: SmsPreview;
 }
 
-export function FunnelFlow() {
+interface FunnelFlowProps {
+  onLeadSubmitted?: (snapshot: SubmissionSnapshot) => void;
+  onSlotBooked?: (slotLabel: string) => void;
+  onOpenCrm?: () => void;
+}
+
+export function FunnelFlow({
+  onLeadSubmitted,
+  onSlotBooked,
+  onOpenCrm,
+}: FunnelFlowProps = {}) {
   const searchParams = useSearchParams();
-  const prefersReducedMotion = useReducedMotion();
+  const rawReducedMotion = useReducedMotion() ?? false;
+  const [mounted, setMounted] = useState(false);
+  const prefersReducedMotion = mounted && rawReducedMotion;
   const hostBrand = useHostBrand();
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState(1);
@@ -311,15 +327,18 @@ export function FunnelFlow() {
     const payload = buildWebhookPayload(answers, mergedScoring);
     const sms = buildSmsPreview(answers, mergedScoring);
 
-    setBookedSlotLabel(null);
-    setSelectedTime("");
-    setSubmission({
+    const snapshot: SubmissionSnapshot = {
       answers,
       scoring: mergedScoring,
       estimate,
       payload,
       sms,
-    });
+    };
+
+    setBookedSlotLabel(null);
+    setSelectedTime("");
+    setSubmission(snapshot);
+    onLeadSubmitted?.(snapshot);
   }
 
   function handleReset() {
@@ -334,7 +353,9 @@ export function FunnelFlow() {
 
   function handleConfirmBooking() {
     if (!activeDay || !selectedTime) return;
-    setBookedSlotLabel(`${activeDay.weekday}, ${activeDay.dateLabel} at ${selectedTime} CT`);
+    const label = `${activeDay.weekday}, ${activeDay.dateLabel} at ${selectedTime} CT`;
+    setBookedSlotLabel(label);
+    onSlotBooked?.(label);
   }
 
   const slideVariants = prefersReducedMotion
@@ -389,9 +410,9 @@ export function FunnelFlow() {
                 </span>
               </div>
 
-              <h2 className="mt-4 font-serif text-3xl font-normal tracking-[-0.02em] text-limestone sm:text-4xl">
+              <h2 className="mt-4 text-2xl font-semibold tracking-[-0.025em] text-white sm:text-3xl">
                 {firstName}, your roof qualifies for a{" "}
-                <span className="italic text-solar-amber-soft">
+                <span className="text-mint">
                   {submission.scoring.recommendedSystem}
                 </span>
                 .
@@ -414,14 +435,26 @@ export function FunnelFlow() {
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={handleReset}
-              className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-full border border-basalt-border bg-basalt px-4 py-2 text-xs font-medium text-limestone/85 transition-colors hover:border-solar-amber/50 hover:text-solar-amber lg:self-center"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              Run another lead
-            </button>
+            <div className="flex shrink-0 flex-wrap items-center gap-2.5 lg:self-center">
+              {onOpenCrm && (
+                <button
+                  type="button"
+                  onClick={onOpenCrm}
+                  className="inline-flex items-center gap-2 rounded-[4px] bg-mint px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.04em] text-obsidian transition-colors hover:bg-mint-hover"
+                >
+                  <span>Inspect in GHL CRM</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleReset}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-[4px] border border-white/15 bg-obsidian px-4 py-2.5 text-xs font-medium text-white/85 transition-colors hover:border-mint/50 hover:text-mint"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Run another lead
+              </button>
+            </div>
           </div>
 
           <dl className="mt-7 grid grid-cols-2 gap-3 border-t border-basalt-border pt-6 lg:grid-cols-4">
@@ -480,7 +513,7 @@ export function FunnelFlow() {
               <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
               Step 2 · Book Your Assessment
             </div>
-            <h3 className="mt-1.5 font-serif text-2xl font-normal tracking-[-0.015em] text-limestone">
+            <h3 className="mt-1.5 text-xl font-semibold tracking-[-0.02em] text-white sm:text-2xl">
               Reserve a 15-minute LiDAR review
             </h3>
             <p className="mt-2 text-xs leading-relaxed text-muted-inverse">
@@ -500,7 +533,7 @@ export function FunnelFlow() {
                   <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.16em] text-emerald-300">
                     Slot Reserved (Simulated)
                   </p>
-                  <p className="mt-1.5 font-serif text-2xl text-limestone">
+                  <p className="mt-1.5 text-xl font-semibold text-white">
                     {bookedSlotLabel}
                   </p>
                   <p className="mt-2 text-xs leading-relaxed text-limestone/80">
@@ -688,7 +721,7 @@ export function FunnelFlow() {
           >
             {step === 0 && (
               <div>
-                <h2 className="font-serif text-3xl font-normal tracking-[-0.02em] text-limestone">
+                <h2 className="text-2xl font-semibold tracking-[-0.025em] text-white sm:text-3xl">
                   What kind of property are we sizing?
                 </h2>
                 <p className="mt-2 text-sm text-muted-inverse">
@@ -772,7 +805,7 @@ export function FunnelFlow() {
 
             {step === 1 && (
               <div>
-                <h2 className="font-serif text-3xl font-normal tracking-[-0.02em] text-limestone">
+                <h2 className="text-2xl font-semibold tracking-[-0.025em] text-white sm:text-3xl">
                   What&apos;s your average monthly electric bill?
                 </h2>
                 <p className="mt-2 text-sm text-muted-inverse">
@@ -846,7 +879,7 @@ export function FunnelFlow() {
             {step === 2 && (
               <div className="space-y-6">
                 <div>
-                  <h2 className="font-serif text-3xl font-normal tracking-[-0.02em] text-limestone">
+                  <h2 className="text-2xl font-semibold tracking-[-0.025em] text-white sm:text-3xl">
                     Roof sunlight, storage goal &amp; timeline
                   </h2>
                   <p className="mt-2 text-sm text-muted-inverse">
@@ -957,7 +990,7 @@ export function FunnelFlow() {
               <form id="funnel-contact-form" onSubmit={handleSubmit} noValidate>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h2 className="font-serif text-3xl font-normal tracking-[-0.02em] text-limestone">
+                    <h2 className="text-2xl font-semibold tracking-[-0.025em] text-white sm:text-3xl">
                       Where should we send your instant estimate?
                     </h2>
                     <p className="mt-2 text-sm text-muted-inverse">

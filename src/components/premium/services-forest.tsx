@@ -1,27 +1,75 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { motion, useReducedMotion } from "motion/react";
+import {
+  motion,
+  useReducedMotion,
+  useScroll,
+  useTransform,
+} from "motion/react";
 import { ArrowRight, Check } from "lucide-react";
-import { SERVICES_SOLVANCE } from "@/lib/solvale-data";
+import { PROCESS_STEPS, SERVICES_SOLVANCE } from "@/lib/solvale-data";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
 export function ServicesForest() {
   const rawReducedMotion = useReducedMotion() ?? false;
   const [mounted, setMounted] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(false);
   const prefersReducedMotion = mounted && rawReducedMotion;
+
+  const panTrackRef = useRef<HTMLDivElement | null>(null);
+  const panStageRef = useRef<HTMLDivElement | null>(null);
+  const panRailRef = useRef<HTMLDivElement | null>(null);
+  const [maxTravel, setMaxTravel] = useState(0);
 
   useEffect(() => {
     setMounted(true);
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setIsDesktop(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
   }, []);
+
+  const enableHorizontalPan = mounted && isDesktop && !prefersReducedMotion;
+
+  // Dynamically measure exact horizontal rail overflow so pan lands flush
+  useEffect(() => {
+    if (!enableHorizontalPan) {
+      setMaxTravel(0);
+      return;
+    }
+    const stage = panStageRef.current;
+    const rail = panRailRef.current;
+    if (!stage || !rail) return;
+
+    const measure = () => {
+      const overflow = Math.max(0, rail.scrollWidth - stage.clientWidth + 64);
+      setMaxTravel(overflow);
+    };
+    measure();
+
+    const ro = new ResizeObserver(measure);
+    ro.observe(stage);
+    ro.observe(rail);
+    return () => ro.disconnect();
+  }, [enableHorizontalPan]);
+
+  const { scrollYProgress: panProgress } = useScroll({
+    target: panTrackRef,
+    offset: ["start start", "end end"],
+  });
+
+  const railX = useTransform(panProgress, [0.05, 0.95], [0, -maxTravel]);
+  const conduitScaleX = useTransform(panProgress, [0, 0.95], [0.08, 1]);
 
   return (
     <section
       id="services"
       aria-labelledby="services-heading"
-      className="mx-3 overflow-hidden rounded-2xl bg-forest py-20 text-white sm:mx-5 sm:py-28"
+      className="mx-3 rounded-2xl bg-forest py-20 text-white sm:mx-5 sm:py-28"
     >
       <div className="mx-auto max-w-7xl px-6 sm:px-10">
         <motion.div
@@ -43,10 +91,10 @@ export function ServicesForest() {
               id="services-heading"
               className="mt-4 text-[clamp(2.2rem,4.2vw,3.45rem)] font-semibold leading-[1.06] tracking-[-0.035em] text-white"
             >
-              We bring renewable energy to every space
+              Three systems. One unified grid.
             </h2>
           </div>
-          <p className="max-w-sm text-sm leading-relaxed text-white/70">
+          <p className="max-w-sm text-sm leading-relaxed text-white/72">
             End-to-end solar generation, basalt LFP battery storage, and
             solar-aware EV charging delivered by one in-house team.
           </p>
@@ -76,7 +124,7 @@ export function ServicesForest() {
                   }}
                   viewport={{ once: true, amount: 0.14 }}
                   transition={{ duration: 0.78, ease: EASE }}
-                  className={`overflow-hidden rounded-2xl border border-white/12 bg-obsidian lg:col-span-6 ${
+                  className={`relative overflow-hidden rounded-2xl border border-white/15 bg-obsidian lg:col-span-6 ${
                     imageFirst ? "lg:order-1" : "lg:order-2"
                   }`}
                 >
@@ -91,6 +139,25 @@ export function ServicesForest() {
                     transition={{ duration: 0.9, ease: EASE }}
                     className="aspect-[16/11] w-full object-cover"
                   />
+
+                  {/* Subtle Obsidian Glass Hardware Spec Overlay */}
+                  <div className="absolute inset-x-4 bottom-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/15 bg-obsidian/75 px-4 py-3 backdrop-blur-md">
+                    <div className="flex items-center gap-2 font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-white/95">
+                      <span
+                        className="h-2 w-2 rounded-[2px] bg-mint"
+                        aria-hidden="true"
+                      />
+                      {service.specBadge}
+                    </div>
+                    <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums">
+                      <span className="text-white/55">
+                        {service.metricLabel}
+                      </span>
+                      <span className="font-semibold text-mint">
+                        {service.metricValue}
+                      </span>
+                    </div>
+                  </div>
                 </motion.div>
 
                 {/* Copy Column */}
@@ -140,19 +207,202 @@ export function ServicesForest() {
                   >
                     <Link
                       href="/funnel"
-                      className="group inline-flex items-center gap-2.5 rounded-[4px] bg-white px-6 py-3.5 text-[12px] font-semibold uppercase tracking-[0.05em] text-obsidian transition-colors hover:bg-mint"
+                      className="group inline-flex items-center gap-3 rounded-[4px] bg-mint py-2 pl-5 pr-2 text-[12px] font-semibold uppercase tracking-[0.05em] text-obsidian transition-colors hover:bg-mint-hover"
                     >
                       <span>Start a project</span>
-                      <ArrowRight
-                        className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5"
-                        aria-hidden="true"
-                      />
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-[3px] bg-white text-obsidian">
+                        <ArrowRight
+                          className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
+                          aria-hidden="true"
+                        />
+                      </span>
                     </Link>
                   </motion.div>
                 </div>
               </div>
             );
           })}
+        </div>
+      </div>
+
+      {/* Act 3b: Turnkey Delivery — Scrollcraft Horizontal Pan Rail (Desktop) / Responsive Grid (Mobile & Reduced Motion) */}
+      <div
+        ref={panTrackRef}
+        className={
+          enableHorizontalPan
+            ? "relative mt-20 h-[240svh] border-t border-white/15 sm:mt-24"
+            : "mt-20 border-t border-white/15 pt-16 sm:mt-24"
+        }
+      >
+        <div
+          ref={panStageRef}
+          className={
+            enableHorizontalPan
+              ? "sticky top-0 flex h-[100svh] flex-col justify-center overflow-hidden"
+              : "mx-auto max-w-7xl px-6 sm:px-10"
+          }
+        >
+          <div
+            className={
+              enableHorizontalPan
+                ? "mx-auto w-full max-w-7xl px-6 sm:px-10"
+                : ""
+            }
+          >
+            <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+              <div>
+                <div className="inline-flex items-center gap-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-white/75">
+                  <span
+                    className="h-2.5 w-2.5 rounded-[2px] bg-mint"
+                    aria-hidden="true"
+                  />
+                  Turnkey Delivery
+                </div>
+                <h3 className="mt-3 text-[clamp(1.75rem,3vw,2.5rem)] font-semibold leading-[1.1] tracking-[-0.03em] text-white">
+                  From roof audit to energized PTO in 4 steps
+                </h3>
+              </div>
+              <span className="font-mono text-xs uppercase tracking-[0.14em] text-mint">
+                Typical timeline: 4–6 weeks
+              </span>
+            </div>
+
+            {/* Mint Progress Conduit */}
+            <div className="mt-7 h-px w-full overflow-hidden bg-white/15">
+              <motion.div
+                style={
+                  enableHorizontalPan
+                    ? { scaleX: conduitScaleX, transformOrigin: "left" }
+                    : { scaleX: 1, transformOrigin: "left" }
+                }
+                className="h-full bg-mint"
+              />
+            </div>
+          </div>
+
+          {enableHorizontalPan ? (
+            <div className="mt-10 pl-[max(2.5rem,calc((100vw-80rem)/2+2.5rem))]">
+              <motion.div
+                ref={panRailRef}
+                data-pan-rail="true"
+                style={{ x: railX }}
+                className="flex w-max gap-6 pr-16 will-change-transform"
+              >
+                {PROCESS_STEPS.map((phase) => (
+                  <article
+                    key={phase.step}
+                    className="flex w-[400px] shrink-0 flex-col justify-between rounded-2xl border border-white/15 bg-forest-elevated/80 p-8 backdrop-blur-sm transition-colors hover:border-mint/50 xl:w-[440px]"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-mint/45 bg-obsidian font-mono text-xs font-semibold text-mint tabular-nums">
+                          {phase.step}
+                        </span>
+                        <span className="rounded-full border border-white/15 bg-white/8 px-3 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-white/85">
+                          {phase.duration}
+                        </span>
+                      </div>
+                      <h4 className="mt-6 text-2xl font-semibold leading-snug tracking-[-0.02em] text-white">
+                        {phase.title}
+                      </h4>
+                      <p className="mt-3 text-[15px] leading-relaxed text-white/75">
+                        {phase.description}
+                      </p>
+                    </div>
+
+                    <div className="mt-8 border-t border-white/12 pt-4">
+                      <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-white/45">
+                        Deliverable
+                      </span>
+                      <span className="mt-1 block text-sm font-medium text-mint">
+                        {phase.deliverable}
+                      </span>
+                    </div>
+                  </article>
+                ))}
+
+                {/* 5th Closing Resolution Card Guaranteeing Positive Pan Overflow */}
+                <article className="flex w-[360px] shrink-0 flex-col justify-between rounded-2xl border border-mint/45 bg-obsidian p-8 text-white shadow-[0_24px_56px_-22px_rgba(1,240,145,0.28)]">
+                  <div>
+                    <span className="inline-flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.15em] text-mint">
+                      <span
+                        className="h-2 w-2 rounded-[2px] bg-mint"
+                        aria-hidden="true"
+                      />
+                      Energized &amp; Protected
+                    </span>
+                    <h4 className="mt-4 text-3xl font-semibold leading-tight tracking-[-0.03em] text-white">
+                      Live in 4–6 Weeks.
+                    </h4>
+                    <p className="mt-3 text-sm leading-relaxed text-white/70">
+                      Zero subcontractors, single-point warranty coverage, and
+                      real-time mobile telemetry from day one.
+                    </p>
+                  </div>
+
+                  <Link
+                    href="/funnel"
+                    className="group mt-8 inline-flex w-full items-center justify-between rounded-[4px] bg-mint py-2 pl-5 pr-2 text-[12px] font-semibold uppercase tracking-[0.05em] text-obsidian transition-colors hover:bg-mint-hover"
+                  >
+                    <span>Launch Funnel + CRM</span>
+                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-[3px] bg-white text-obsidian">
+                      <ArrowRight
+                        className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </Link>
+                </article>
+              </motion.div>
+            </div>
+          ) : (
+            <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {PROCESS_STEPS.map((phase, idx) => (
+                <motion.div
+                  key={phase.step}
+                  initial={
+                    prefersReducedMotion
+                      ? { opacity: 1, y: 0 }
+                      : { opacity: 0, y: 20 }
+                  }
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.15 }}
+                  transition={{
+                    duration: 0.55,
+                    delay: idx * 0.08,
+                    ease: EASE,
+                  }}
+                  className="relative flex flex-col justify-between rounded-xl border border-white/15 bg-forest-elevated/70 p-6 backdrop-blur-sm transition-colors hover:border-mint/45"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-mint/40 bg-obsidian font-mono text-xs font-semibold text-mint tabular-nums">
+                        {phase.step}
+                      </span>
+                      <span className="rounded-full border border-white/15 bg-white/8 px-3 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-white/85">
+                        {phase.duration}
+                      </span>
+                    </div>
+                    <h4 className="mt-5 text-lg font-semibold leading-snug tracking-[-0.02em] text-white">
+                      {phase.title}
+                    </h4>
+                    <p className="mt-2.5 text-sm leading-relaxed text-white/70">
+                      {phase.description}
+                    </p>
+                  </div>
+
+                  <div className="mt-5 border-t border-white/12 pt-4">
+                    <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-white/45">
+                      Deliverable
+                    </span>
+                    <span className="mt-1 block text-xs font-medium text-mint">
+                      {phase.deliverable}
+                    </span>
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </section>

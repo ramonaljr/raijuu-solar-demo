@@ -9,7 +9,7 @@ import { useHostBrand } from "@/lib/use-host-brand";
 const DEMO_ROUTES = [
   { href: "/basic", label: "Basic" },
   { href: "/", label: "Premium" },
-  { href: "/funnel", label: "Funnel" },
+  { href: "/funnel", label: "Funnel + CRM" },
 ] as const;
 
 export function DemoSwitcher() {

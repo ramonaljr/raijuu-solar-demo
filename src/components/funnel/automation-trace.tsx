@@ -48,11 +48,17 @@ export function AutomationTrace({
   scoring,
   firstName,
 }: AutomationTraceProps) {
-  const prefersReducedMotion = useReducedMotion();
+  const rawReducedMotion = useReducedMotion() ?? false;
+  const [mounted, setMounted] = useState(false);
+  const prefersReducedMotion = mounted && rawReducedMotion;
   const [activeTab, setActiveTab] = useState<TraceTab>("timeline");
   const [runId, setRunId] = useState(0);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const steps: TraceStep[] = [
     {
@@ -60,7 +66,7 @@ export function AutomationTrace({
       atMs: 300,
       timeLabel: "0.3s",
       title: "Form → Webhook POST",
-      detail: `Dispatched event "${payload.event}" with 5 qualification answers and ZIP ${payload.contact.zip_code}.`,
+      detail: `Dispatched event "${payload.event}" with qualification answers and ZIP ${payload.contact.zip_code}.`,
       meta: "HTTP 200 · demo-mode",
       icon: Webhook,
     },
@@ -94,6 +100,7 @@ export function AutomationTrace({
   ];
 
   useEffect(() => {
+    if (!mounted) return;
     if (prefersReducedMotion) {
       setElapsedMs(TOTAL_DURATION_MS);
       return;
@@ -102,7 +109,10 @@ export function AutomationTrace({
     setElapsedMs(0);
     const startedAt = performance.now();
     const interval = window.setInterval(() => {
-      const next = Math.min(TOTAL_DURATION_MS, Math.round(performance.now() - startedAt));
+      const next = Math.min(
+        TOTAL_DURATION_MS,
+        Math.round(performance.now() - startedAt)
+      );
       setElapsedMs(next);
       if (next >= TOTAL_DURATION_MS) {
         window.clearInterval(interval);
@@ -110,10 +120,13 @@ export function AutomationTrace({
     }, 60);
 
     return () => window.clearInterval(interval);
-  }, [runId, prefersReducedMotion]);
+  }, [runId, mounted, prefersReducedMotion, payload.contact.email]);
 
   const isComplete = elapsedMs >= TOTAL_DURATION_MS;
-  const progressPct = Math.min(100, Math.round((elapsedMs / TOTAL_DURATION_MS) * 100));
+  const progressPct = Math.min(
+    100,
+    Math.round((elapsedMs / TOTAL_DURATION_MS) * 100)
+  );
   const jsonString = JSON.stringify(payload, null, 2);
 
   async function handleCopyJson() {
@@ -127,15 +140,15 @@ export function AutomationTrace({
   }
 
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-basalt-border bg-basalt-elevated shadow-basalt-float">
+    <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-white/12 bg-obsidian-elevated shadow-[0_28px_68px_-28px_rgba(0,0,0,0.65)]">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-basalt-border px-5 py-4 sm:px-6">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/12 px-5 py-4 sm:px-6">
         <div>
-          <div className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-solar-amber">
+          <div className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-mint">
             <Zap className="h-3.5 w-3.5" aria-hidden="true" />
             Simulated Speed-to-Lead Trace
           </div>
-          <h3 className="mt-1 font-serif text-2xl font-normal tracking-[-0.015em] text-limestone">
+          <h3 className="mt-1 text-xl font-semibold tracking-[-0.02em] text-white sm:text-2xl">
             What happens behind the scenes
           </h3>
         </div>
@@ -143,7 +156,7 @@ export function AutomationTrace({
         <button
           type="button"
           onClick={() => setRunId((n) => n + 1)}
-          className="inline-flex items-center gap-1.5 rounded-full border border-basalt-border bg-basalt px-3 py-1.5 font-mono text-[11px] text-limestone/80 transition-colors hover:border-solar-amber/50 hover:text-solar-amber"
+          className="inline-flex items-center gap-1.5 rounded-[4px] border border-white/15 bg-obsidian px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.06em] text-white/85 transition-colors hover:border-mint/60 hover:text-mint"
         >
           <RotateCcw className="h-3 w-3" aria-hidden="true" />
           Replay
@@ -151,28 +164,33 @@ export function AutomationTrace({
       </div>
 
       {/* Live Elapsed Progress Bar */}
-      <div className="border-b border-basalt-border bg-basalt/60 px-5 py-3 sm:px-6">
+      <div className="border-b border-white/12 bg-obsidian/70 px-5 py-3 sm:px-6">
         <div className="flex items-center justify-between gap-3 text-xs">
-          <span className="inline-flex items-center gap-2 font-mono text-[11px] text-limestone/80">
+          <span className="inline-flex items-center gap-2 font-mono text-[11px] text-white/80">
             <span
               className={`h-2 w-2 rounded-full ${
                 isComplete
-                  ? "bg-emerald-400"
-                  : "animate-pulse bg-solar-amber"
+                  ? "bg-mint"
+                  : "bg-mint motion-safe:animate-pulse"
               }`}
               aria-hidden="true"
             />
-            {isComplete ? "Automation sequence completed" : "Running simulated workflow..."}
+            {isComplete
+              ? "Automation sequence completed"
+              : "Running simulated workflow..."}
           </span>
-          <span className="font-mono text-[11px] font-medium tabular-nums text-solar-amber">
+          <span className="font-mono text-[11px] font-medium tabular-nums text-mint">
             {(elapsedMs / 1000).toFixed(1)}s / 4.0s
           </span>
         </div>
         <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10">
           <motion.div
-            className="h-full rounded-full bg-solar-amber"
+            className="h-full rounded-full bg-mint"
             animate={{ width: `${progressPct}%` }}
-            transition={{ duration: prefersReducedMotion ? 0 : 0.12, ease: "linear" }}
+            transition={{
+              duration: prefersReducedMotion ? 0 : 0.12,
+              ease: "linear",
+            }}
           />
         </div>
       </div>
@@ -181,7 +199,7 @@ export function AutomationTrace({
       <div
         role="tablist"
         aria-label="Automation output views"
-        className="flex border-b border-basalt-border px-5 pt-2 sm:px-6"
+        className="flex border-b border-white/12 px-5 pt-2 sm:px-6"
       >
         {(
           [
@@ -199,10 +217,8 @@ export function AutomationTrace({
               role="tab"
               aria-selected={isSelected}
               onClick={() => setActiveTab(tab.id)}
-              className={`relative mr-5 inline-flex items-center gap-1.5 pb-3 pt-2 text-xs font-medium transition-colors ${
-                isSelected
-                  ? "text-solar-amber"
-                  : "text-muted-inverse hover:text-limestone"
+              className={`relative mr-5 inline-flex items-center gap-1.5 pb-3 pt-2 text-xs font-semibold transition-colors ${
+                isSelected ? "text-mint" : "text-white/60 hover:text-white"
               }`}
             >
               <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -210,7 +226,7 @@ export function AutomationTrace({
               {isSelected && (
                 <motion.span
                   layoutId="funnel-trace-tab-underline"
-                  className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-solar-amber"
+                  className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-mint"
                   transition={{ type: "spring", stiffness: 460, damping: 34 }}
                 />
               )}
@@ -242,22 +258,25 @@ export function AutomationTrace({
                     key={step.id}
                     className={`relative rounded-xl border p-4 transition-colors ${
                       reached
-                        ? "border-solar-amber/35 bg-basalt/80"
+                        ? "border-mint/35 bg-forest/35"
                         : inFlight
-                          ? "border-white/20 bg-basalt/55"
-                          : "border-basalt-border/80 bg-basalt/30 opacity-60"
+                          ? "border-white/25 bg-obsidian/70"
+                          : "border-white/10 bg-obsidian/40 opacity-60"
                     }`}
                   >
                     <div className="flex items-start gap-3">
                       <div
                         className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${
                           reached
-                            ? "border-solar-amber/40 bg-amber-glow text-solar-amber"
-                            : "border-basalt-border bg-basalt text-muted-inverse"
+                            ? "border-mint/50 bg-mint text-obsidian"
+                            : "border-white/15 bg-obsidian text-white/60"
                         }`}
                       >
                         {reached ? (
-                          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                          <CheckCircle2
+                            className="h-4 w-4"
+                            aria-hidden="true"
+                          />
                         ) : (
                           <Icon className="h-4 w-4" aria-hidden="true" />
                         )}
@@ -265,30 +284,34 @@ export function AutomationTrace({
 
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="text-sm font-semibold text-limestone">
+                          <p className="text-sm font-semibold text-white">
                             {step.title}
                           </p>
                           <span
                             className={`font-mono text-[11px] tabular-nums ${
-                              reached ? "text-solar-amber" : "text-muted-inverse"
+                              reached ? "text-mint" : "text-white/50"
                             }`}
                           >
                             {step.timeLabel}
                           </span>
                         </div>
-                        <p className="mt-1 text-xs leading-relaxed text-muted-inverse">
+                        <p className="mt-1 text-xs leading-relaxed text-white/70">
                           {step.detail}
                         </p>
                         <div className="mt-2 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em]">
                           <span
                             className={
-                              reached ? "text-emerald-400" : "text-muted-inverse/70"
+                              reached ? "text-mint" : "text-white/45"
                             }
                           >
-                            {reached ? "Complete" : inFlight ? "Processing..." : "Queued"}
+                            {reached
+                              ? "Complete"
+                              : inFlight
+                                ? "Processing..."
+                                : "Queued"}
                           </span>
-                          <span className="text-basalt-border">·</span>
-                          <span className="text-limestone/60">{step.meta}</span>
+                          <span className="text-white/20">·</span>
+                          <span className="text-white/60">{step.meta}</span>
                         </div>
                       </div>
                     </div>
@@ -308,17 +331,17 @@ export function AutomationTrace({
               className="flex flex-col"
             >
               <div className="mb-3 flex items-center justify-between gap-2">
-                <p className="font-mono text-[11px] text-muted-inverse">
+                <p className="font-mono text-[11px] text-white/60">
                   POST /webhook/ghl-n8n-solvale-lead
                 </p>
                 <button
                   type="button"
                   onClick={handleCopyJson}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-basalt-border bg-basalt px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-limestone/80 transition-colors hover:border-solar-amber/50 hover:text-solar-amber"
+                  className="inline-flex items-center gap-1.5 rounded-[4px] border border-white/15 bg-obsidian px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-white/85 transition-colors hover:border-mint/60 hover:text-mint"
                 >
                   {copied ? (
                     <>
-                      <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                      <Check className="h-3 w-3 text-mint" aria-hidden="true" />
                       Copied
                     </>
                   ) : (
@@ -329,7 +352,7 @@ export function AutomationTrace({
                   )}
                 </button>
               </div>
-              <pre className="max-h-[380px] overflow-auto rounded-xl border border-basalt-border bg-basalt p-4 font-mono text-[11.5px] leading-relaxed text-limestone/90">
+              <pre className="max-h-[380px] overflow-auto rounded-xl border border-white/12 bg-obsidian p-4 font-mono text-[11.5px] leading-relaxed text-white/90">
                 <code>{jsonString}</code>
               </pre>
             </motion.div>
@@ -345,40 +368,40 @@ export function AutomationTrace({
               className="space-y-4"
             >
               {/* Mock Phone Frame */}
-              <div className="mx-auto max-w-sm rounded-[24px] border border-basalt-border bg-basalt p-4 shadow-inner">
-                <div className="flex items-center justify-between border-b border-basalt-border pb-3">
+              <div className="mx-auto max-w-sm rounded-[24px] border border-white/15 bg-obsidian p-4 shadow-inner">
+                <div className="flex items-center justify-between border-b border-white/12 pb-3">
                   <div>
-                    <p className="text-xs font-semibold text-limestone">
+                    <p className="text-xs font-semibold text-white">
                       {sms.sender}
                     </p>
-                    <p className="font-mono text-[10px] text-emerald-400">
+                    <p className="font-mono text-[10px] text-mint">
                       {sms.timing}
                     </p>
                   </div>
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-amber-glow text-solar-amber">
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-mint text-obsidian">
                     <Send className="h-3.5 w-3.5" aria-hidden="true" />
                   </span>
                 </div>
 
                 <div className="space-y-3 py-4">
-                  <div className="max-w-[92%] rounded-2xl rounded-tl-sm border border-solar-amber/25 bg-basalt-elevated px-4 py-3 text-[13px] leading-relaxed text-limestone">
+                  <div className="max-w-[92%] rounded-2xl rounded-tl-sm border border-mint/25 bg-forest/55 px-4 py-3 text-[13px] leading-relaxed text-white">
                     {sms.body}
                   </div>
-                  <p className="font-mono text-[10px] text-muted-inverse">
+                  <p className="font-mono text-[10px] text-white/50">
                     To: {payload.contact.phone} · Automated reply preview
                   </p>
                 </div>
 
-                <div className="flex items-center justify-between rounded-full border border-basalt-border bg-basalt-elevated/70 px-3.5 py-2 text-xs text-muted-inverse">
+                <div className="flex items-center justify-between rounded-full border border-white/12 bg-obsidian-elevated px-3.5 py-2 text-xs text-white/50">
                   <span>Reply YES to lock a slot...</span>
-                  <span className="rounded-full bg-solar-amber/20 px-2 py-0.5 font-mono text-[10px] text-solar-amber">
+                  <span className="rounded-full bg-mint/20 px-2 py-0.5 font-mono text-[10px] font-semibold text-mint">
                     SMS
                   </span>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-basalt-border bg-basalt/60 p-3.5 text-xs leading-relaxed text-muted-inverse">
-                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-solar-amber">
+              <div className="rounded-xl border border-white/12 bg-obsidian/70 p-3.5 text-xs leading-relaxed text-white/70">
+                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-mint">
                   Routing note ·{" "}
                 </span>
                 {sms.followUpNote}

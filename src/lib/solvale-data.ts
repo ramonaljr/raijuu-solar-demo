@@ -34,6 +34,7 @@ export const MEDIA = {
   COMMERCIAL_IMAGE: `${BASE_PATH}/media/commercial-array.jpg`,
   EVENING_IMAGE: `${BASE_PATH}/media/evening-home.jpg`,
   STOCK_AERIAL_VIDEO: `${BASE_PATH}/media/stock-solar-aerial.mp4`,
+  STOCK_AERIAL_SCRUB_VIDEO: `${BASE_PATH}/media/stock-solar-aerial-scrub.mp4`,
   STOCK_AERIAL_POSTER: `${BASE_PATH}/media/stock-aerial-poster.jpg`,
   STOCK_PANELS_VIDEO: `${BASE_PATH}/media/stock-solar-panels.mp4`,
   STOCK_PANELS_POSTER: `${BASE_PATH}/media/stock-panels-poster.jpg`,
@@ -363,6 +364,8 @@ export interface SpaceTab {
   label: string;
   headline: string;
   description: string;
+  telemetryBadge: string;
+  highlights: string[];
   statLabel: string;
   statValue: string;
   secondaryLabel: string;
@@ -380,6 +383,8 @@ export const SPACES_TABS: SpaceTab[] = [
     headline: "Built for quiet, bill-free homes.",
     description:
       "Flush matte-black arrays paired with silent wall-mounted batteries keep HVAC, lighting, and home offices running cleanly day and night.",
+    telemetryBadge: "LIVE ARRAY · 9.6 kW Peak · 94% Self-Powered",
+    highlights: ["Flush matte rails", "Whole-home LFP", "25-yr roof warranty"],
     statLabel: "Avg. Bill Offset",
     statValue: "91%",
     secondaryLabel: "On-Site Install",
@@ -395,6 +400,8 @@ export const SPACES_TABS: SpaceTab[] = [
     headline: "Shave peak demand charges year-round.",
     description:
       "Zero-penetration flat-roof arrays engineered for warehouses, studios, clinics, and office parks seeking predictable 25-year power rates.",
+    telemetryBadge: "COMMERCIAL · 184 kW Flat · -41% Demand",
+    highlights: ["Ballasted TPO mount", "Automated peak shave", "MACRS depreciation"],
     statLabel: "Demand Cut",
     statValue: "41%",
     secondaryLabel: "Typical Payback",
@@ -409,6 +416,8 @@ export const SPACES_TABS: SpaceTab[] = [
     headline: "Charge directly from your own roof.",
     description:
       "Smart Level 2 chargers sync directly with surplus midday solar generation so your EV fills up with clean electrons before sunset.",
+    telemetryBadge: "EV SYNC · 11.5 kW Surplus · <20 ms Backup",
+    highlights: ["48A load balancing", "Solar-surplus mode", "Storm-watch ready"],
     statLabel: "Charge Speed",
     statValue: "11.5 kW",
     secondaryLabel: "Outage Cutover",
@@ -423,6 +432,9 @@ export interface SolvanceService {
   id: string;
   title: string;
   description: string;
+  specBadge: string;
+  metricLabel: string;
+  metricValue: string;
   bullets: string[];
   image: MediaAssetPath;
   imageAlt: string;
@@ -434,6 +446,9 @@ export const SERVICES_SOLVANCE: SolvanceService[] = [
     title: "Solar system installation",
     description:
       "Custom-engineered rooftop and ground-mount arrays designed for maximum yield, clean rooflines, and decades of maintenance-free output.",
+    specBadge: "22.8% N-Type TOPCon",
+    metricLabel: "Degradation",
+    metricValue: "0.25% / yr",
     bullets: [
       "Custom LiDAR shade & structural roof audit",
       "Tier-1 N-type matte-black photovoltaic panels",
@@ -449,6 +464,9 @@ export const SERVICES_SOLVANCE: SolvanceService[] = [
     title: "Battery storage solutions",
     description:
       "Store surplus daytime power for evening peak tariffs and seamless whole-home backup the instant the grid goes down.",
+    specBadge: "6,000-Cycle LFP Stack",
+    metricLabel: "Transfer",
+    metricValue: "< 20 ms",
     bullets: [
       "Cobalt-free LFP basalt-finished wall stacks",
       "15 kWh to 45 kWh modular home expansion",
@@ -464,6 +482,9 @@ export const SERVICES_SOLVANCE: SolvanceService[] = [
     title: "EV charger installation",
     description:
       "Solar-aware Level 2 charging integrated directly with your panel and battery so your vehicle charges from clean excess generation.",
+    specBadge: "48A Dynamic Load Sync",
+    metricLabel: "Max Output",
+    metricValue: "11.5 kW",
     bullets: [
       "Up to 48A / 11.5 kW fast home charging",
       "Dynamic load balancing protects main breakers",
@@ -507,6 +528,8 @@ export interface InsightPost {
   date: string;
   title: string;
   excerpt: string;
+  keyTakeaway: string;
+  body: string[];
   author: string;
   authorAvatar: MediaAssetPath;
   image: MediaAssetPath;
@@ -522,6 +545,13 @@ export const INSIGHTS_POSTS: InsightPost[] = [
     title: "The homeowner guide to sizing solar + battery storage",
     excerpt:
       "How to balance roof irradiance, summer HVAC peaks, and evening utility rates without overbuying panels or storage.",
+    keyTakeaway:
+      "Sizing for 90–96% annual offset plus a single 15 kWh LFP stack typically outperforms oversized arrays by shaving peak evening tariffs first.",
+    body: [
+      "Most residential quotes rely on square footage and a single summer electric bill. That shortcut routinely oversizes the rooftop array by 15% while leaving critical evening peak loads completely unprotected once the sun dips below the tree line.",
+      "Our engineering process starts with 12 months of interval meter data overlaid on a LiDAR shade model of every south- and west-facing plane. By modeling seasonal HVAC cycles hour by hour, we match panel output directly to your real daytime baseline and feed surplus energy into cobalt-free LFP storage.",
+      "For Central Texas homes spending $260 to $450 monthly, pairing a 9.6 kW to 11.2 kW matte-black array with 15–30 kWh of battery capacity hits the highest ROI sweet spot—cutting bills by over 90% while locking in automatic sub-20 ms blackout protection.",
+    ],
     author: "Elena Ramirez",
     authorAvatar: MEDIA.AVATAR_2,
     image: MEDIA.ROOF_ROWS,
@@ -535,6 +565,13 @@ export const INSIGHTS_POSTS: InsightPost[] = [
     title: "Charging your EV directly from surplus rooftop sun",
     excerpt:
       "Why pairing smart Level 2 load balancing with a 15 kWh battery cuts home fuel costs to pennies per mile.",
+    keyTakeaway:
+      "Solar-surplus scheduling lets an 11.5 kW Level 2 charger throttle dynamically in real time so your car refills on zero-marginal-cost daylight.",
+    body: [
+      "Adding an electric vehicle increases typical annual household electricity consumption by 3,500 to 4,800 kWh. Without smart scheduling, plugging in at 6:30 PM pulls straight from the utility during the most expensive peak tariff window of the day.",
+      "With dynamic load balancing integrated into your main inverter, your charger tracks live rooftop generation against household cooling loads. Every excess kilowatt flows straight into the battery bank and EV pack before exporting low-credit surplus back to the grid.",
+      "Even better: smart load management monitors main breaker amperage continuously, allowing many 200A homes to add dual Level 2 chargers without paying thousands for a full utility service panel upgrade.",
+    ],
     author: "Daniel Brooks",
     authorAvatar: MEDIA.AVATAR_1,
     image: MEDIA.EV_CABLE,
@@ -548,6 +585,13 @@ export const INSIGHTS_POSTS: InsightPost[] = [
     title: "Tax credits, net metering & commercial demand savings",
     excerpt:
       "A plain-English breakdown of federal credits, utility buyback structures, and commercial payback timelines.",
+    keyTakeaway:
+      "Commercial operators can stack demand-charge shaving with accelerated depreciation schedules to compress typical payback windows under 6.5 years.",
+    body: [
+      "Utility bills for residential and commercial sites follow fundamentally different math. Homeowners pay primarily for total kilowatt-hours consumed, while commercial buildings are often penalized heavily for the single highest 15-minute demand spike each month.",
+      "Pairing flat-roof ballasted arrays with automated battery dispatch flattens those midday cooling spikes before the meter logs them. Across our Austin commercial installations, demand-charge shaving alone accounts for 35% to 42% of first-year operating savings.",
+      "Before signing any agreement, we provide side-by-side cash, financing, and commercial incentive ledgers with zero hidden dealer fees—so owners and CFOs can verify payback assumptions directly with their tax advisor.",
+    ],
     author: "Marcus Chen",
     authorAvatar: MEDIA.AVATAR_3,
     image: MEDIA.COMMERCIAL_GLASS,
@@ -654,6 +698,8 @@ export interface HomeownerReview {
   location: string;
   system: string;
   metric: string;
+  billDelta: string;
+  avatar: MediaAssetPath;
 }
 
 export const REVIEWS: HomeownerReview[] = [
@@ -666,6 +712,8 @@ export const REVIEWS: HomeownerReview[] = [
     location: "Westlake, TX",
     system: "11.2 kW + 30 kWh",
     metric: "94% bill drop",
+    billDelta: "$460/mo → $28/mo",
+    avatar: MEDIA.AVATAR_1,
   },
   {
     id: "rev-2",
@@ -676,6 +724,8 @@ export const REVIEWS: HomeownerReview[] = [
     location: "Tarrytown, TX",
     system: "9.6 kW + 15 kWh",
     metric: "0 outage downtime",
+    billDelta: "9 hr outage · 0 blink",
+    avatar: MEDIA.AVATAR_2,
   },
   {
     id: "rev-3",
@@ -686,6 +736,8 @@ export const REVIEWS: HomeownerReview[] = [
     location: "Cedar Park, TX",
     system: "184 kW + 120 kWh",
     metric: "$48.6k saved / yr",
+    billDelta: "-$48.6k/yr demand",
+    avatar: MEDIA.AVATAR_3,
   },
   {
     id: "rev-4",
@@ -696,6 +748,8 @@ export const REVIEWS: HomeownerReview[] = [
     location: "Dripping Springs, TX",
     system: "8.8 kW + 15 kWh",
     metric: "34 days to PTO",
+    billDelta: "34 days to PTO",
+    avatar: MEDIA.AVATAR_2,
   },
 ];
 
@@ -1148,3 +1202,397 @@ export function buildSmsPreview(
     followUpNote: "Placed into low-pressure educational drip sequence.",
   };
 }
+
+/* -------------------------------------------------------------------------- */
+/* /funnel?view=crm — Interactive GHL CRM Pipeline & Inbox Seed Data          */
+/* -------------------------------------------------------------------------- */
+
+export type CrmStageId =
+  | "new-lead"
+  | "ai-qualified"
+  | "survey-booked"
+  | "proposal-sent";
+
+export interface CrmMessage {
+  id: string;
+  sender: "system" | "ai" | "lead";
+  author: string;
+  text: string;
+  timestamp: string;
+}
+
+export interface CrmLead {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  zipCode: string;
+  propertyType: FunnelPropertyType;
+  stage: CrmStageId;
+  dealValueUsd: number;
+  monthlyBillUsd: number;
+  score: number;
+  tier: LeadTier;
+  recommendedSystem: string;
+  annualSavingsUsd: number;
+  source: string;
+  assignedRep: string;
+  slaLabel: string;
+  tags: string[];
+  createdLabel: string;
+  bookedSlot?: string;
+  isUserSubmitted?: boolean;
+  messages: CrmMessage[];
+  payload: WebhookPayload;
+  sms: SmsPreview;
+  scoring: LeadScoreResult;
+}
+
+export const CRM_STAGES: {
+  id: CrmStageId;
+  label: string;
+  description: string;
+  accentClass: string;
+}[] = [
+  {
+    id: "new-lead",
+    label: "New Lead",
+    description: "Captured via Meta / Google funnel",
+    accentClass: "bg-white/60",
+  },
+  {
+    id: "ai-qualified",
+    label: "AI Qualified",
+    description: "Scored & SMS sent in < 60s",
+    accentClass: "bg-mint",
+  },
+  {
+    id: "survey-booked",
+    label: "Survey Booked",
+    description: "LiDAR design call confirmed",
+    accentClass: "bg-emerald-400",
+  },
+  {
+    id: "proposal-sent",
+    label: "Proposal Sent",
+    description: "CAD layout & ROI ledger live",
+    accentClass: "bg-sky-400",
+  },
+];
+
+function createSeedLead(config: {
+  id: string;
+  answers: SolarLeadAnswers;
+  stage: CrmStageId;
+  dealValueUsd: number;
+  monthlyBillUsd: number;
+  source: string;
+  assignedRep: string;
+  tags: string[];
+  createdLabel: string;
+  bookedSlot?: string;
+  extraMessages?: CrmMessage[];
+}): CrmLead {
+  const scoring = scoreSolarLead(config.answers);
+  const payload = buildWebhookPayload(config.answers, scoring);
+  const sms = buildSmsPreview(config.answers, scoring);
+  const firstName = config.answers.fullName.split(" ")[0] ?? "there";
+
+  const baseMessages: CrmMessage[] = [
+    {
+      id: `${config.id}-sys-1`,
+      sender: "system",
+      author: "GHL Workflow",
+      text: `Lead captured from ${config.source} · AI scored ${scoring.score}/100 (${scoring.tier}) · Routed to ${scoring.routingQueue}.`,
+      timestamp: config.createdLabel,
+    },
+    {
+      id: `${config.id}-ai-1`,
+      sender: "ai",
+      author: "Maya · Solvale AI",
+      text: sms.body,
+      timestamp: sms.timing,
+    },
+  ];
+
+  if (config.extraMessages?.length) {
+    baseMessages.push(...config.extraMessages);
+  } else if (config.bookedSlot) {
+    baseMessages.push({
+      id: `${config.id}-lead-1`,
+      sender: "lead",
+      author: firstName,
+      text: `Yes please, let's lock in ${config.bookedSlot}.`,
+      timestamp: "12m ago",
+    });
+    baseMessages.push({
+      id: `${config.id}-sys-2`,
+      sender: "system",
+      author: "Calendar Sync",
+      text: `15-min LiDAR design call booked for ${config.bookedSlot}. Stage moved to Survey Booked.`,
+      timestamp: "11m ago",
+    });
+  }
+
+  return {
+    id: config.id,
+    fullName: config.answers.fullName,
+    email: config.answers.email,
+    phone: config.answers.phone,
+    zipCode: config.answers.zipCode,
+    propertyType: config.answers.propertyType,
+    stage: config.stage,
+    dealValueUsd: config.dealValueUsd,
+    monthlyBillUsd: config.monthlyBillUsd,
+    score: scoring.score,
+    tier: scoring.tier,
+    recommendedSystem: scoring.recommendedSystem,
+    annualSavingsUsd: scoring.estimatedAnnualSavingsUsd,
+    source: config.source,
+    assignedRep: config.assignedRep,
+    slaLabel: scoring.slaMinutes <= 2 ? "2m SLA" : `${scoring.slaMinutes}m SLA`,
+    tags: config.tags,
+    createdLabel: config.createdLabel,
+    bookedSlot: config.bookedSlot,
+    messages: baseMessages,
+    payload,
+    sms,
+    scoring,
+  };
+}
+
+export const CRM_INITIAL_LEADS: CrmLead[] = [
+  createSeedLead({
+    id: "lead-elena-morales",
+    stage: "new-lead",
+    dealValueUsd: 38400,
+    monthlyBillUsd: 420,
+    source: "Meta Lead Ad",
+    assignedRep: "Jordan Vance",
+    tags: ["meta-ad", "battery-bundle", "westlake"],
+    createdLabel: "4m ago",
+    answers: {
+      propertyType: "residential",
+      roofOwnership: "owner",
+      billTier: "350-600",
+      roofCondition: "full-sun-newer",
+      timeline: "asap-30d",
+      storageGoal: "backup-and-savings",
+      fullName: "Elena Morales",
+      email: "elena.morales@example.com",
+      phone: "(512) 555-0182",
+      zipCode: "78746",
+    },
+  }),
+  createSeedLead({
+    id: "lead-veridian-clinic",
+    stage: "ai-qualified",
+    dealValueUsd: 112000,
+    monthlyBillUsd: 1850,
+    source: "Google Search Ads",
+    assignedRep: "Priya Nair",
+    tags: ["commercial", "flat-roof", "priority"],
+    createdLabel: "18m ago",
+    answers: {
+      propertyType: "commercial",
+      roofOwnership: "owner",
+      billTier: "600-plus",
+      roofCondition: "flat-commercial",
+      timeline: "asap-30d",
+      storageGoal: "backup-and-savings",
+      fullName: "Derek Alvarez (Apex Dental)",
+      email: "ops@apexdental-demo.example",
+      phone: "(512) 555-0139",
+      zipCode: "78613",
+    },
+    extraMessages: [
+      {
+        id: "veridian-reply-1",
+        sender: "lead",
+        author: "Derek",
+        text: "Do you handle zero-penetration ballasted mounts for TPO roofs?",
+        timestamp: "11m ago",
+      },
+      {
+        id: "veridian-ai-2",
+        sender: "ai",
+        author: "Maya · Solvale AI",
+        text: "Yes—our commercial team uses wind-tunnel-rated ballasted racking with zero membrane penetrations. I tagged Priya (Commercial AE) to attach a sample Cedar Park spec sheet.",
+        timestamp: "10m ago",
+      },
+    ],
+  }),
+  createSeedLead({
+    id: "lead-lucas-nguyen",
+    stage: "ai-qualified",
+    dealValueUsd: 29800,
+    monthlyBillUsd: 295,
+    source: "Solar Calculator CTA",
+    assignedRep: "Jordan Vance",
+    tags: ["ev-ready", "calculator-handoff"],
+    createdLabel: "42m ago",
+    answers: {
+      propertyType: "residential",
+      roofOwnership: "owner",
+      billTier: "200-350",
+      roofCondition: "partial-shade",
+      timeline: "quarter-90d",
+      storageGoal: "ev-ready-expansion",
+      fullName: "Lucas Nguyen",
+      email: "lucas.nguyen@example.com",
+      phone: "(512) 555-0167",
+      zipCode: "78704",
+    },
+  }),
+  createSeedLead({
+    id: "lead-tara-kim",
+    stage: "survey-booked",
+    dealValueUsd: 44600,
+    monthlyBillUsd: 510,
+    source: "Meta Retargeting",
+    assignedRep: "Maya Patel",
+    tags: ["solar-hot", "dual-battery"],
+    createdLabel: "2h ago",
+    bookedSlot: "Tomorrow at 1:30 PM CT",
+    answers: {
+      propertyType: "residential",
+      roofOwnership: "owner",
+      billTier: "350-600",
+      roofCondition: "full-sun-newer",
+      timeline: "asap-30d",
+      storageGoal: "ev-ready-expansion",
+      fullName: "Tara Kim",
+      email: "tara.kim@example.com",
+      phone: "(512) 555-0114",
+      zipCode: "78731",
+    },
+  }),
+  createSeedLead({
+    id: "lead-oakwood-build",
+    stage: "survey-booked",
+    dealValueUsd: 52500,
+    monthlyBillUsd: 640,
+    source: "Partner Referral",
+    assignedRep: "Maya Patel",
+    tags: ["new-build", "pre-wire"],
+    createdLabel: "5h ago",
+    bookedSlot: "Thu at 10:00 AM CT",
+    answers: {
+      propertyType: "new-construction",
+      roofOwnership: "owner",
+      billTier: "600-plus",
+      roofCondition: "full-sun-newer",
+      timeline: "quarter-90d",
+      storageGoal: "backup-and-savings",
+      fullName: "Grant & Sofia Brooks",
+      email: "gbrooks@example.com",
+      phone: "(512) 555-0175",
+      zipCode: "78620",
+    },
+  }),
+  createSeedLead({
+    id: "lead-brent-foster",
+    stage: "proposal-sent",
+    dealValueUsd: 35900,
+    monthlyBillUsd: 380,
+    source: "Google Search Ads",
+    assignedRep: "Jordan Vance",
+    tags: ["proposal-viewed", "follow-up"],
+    createdLabel: "Yesterday",
+    answers: {
+      propertyType: "residential",
+      roofOwnership: "owner",
+      billTier: "350-600",
+      roofCondition: "full-sun-newer",
+      timeline: "asap-30d",
+      storageGoal: "backup-and-savings",
+      fullName: "Brent Foster",
+      email: "brent.foster@example.com",
+      phone: "(512) 555-0199",
+      zipCode: "78738",
+    },
+    extraMessages: [
+      {
+        id: "brent-sys-2",
+        sender: "system",
+        author: "Proposal Engine",
+        text: "PDF CAD proposal ($35,900 gross / $25,130 after 30% est. credit) opened by Brent · 2m 44s read time.",
+        timestamp: "3h ago",
+      },
+      {
+        id: "brent-lead-2",
+        sender: "lead",
+        author: "Brent",
+        text: "Looks super clean. Can we confirm the concealed conduit runs through the attic?",
+        timestamp: "1h ago",
+      },
+    ],
+  }),
+];
+
+export const CRM_SIMULATED_AD_LEADS: {
+  answers: SolarLeadAnswers;
+  monthlyBillUsd: number;
+  dealValueUsd: number;
+  source: string;
+  assignedRep: string;
+  tags: string[];
+}[] = [
+  {
+    answers: {
+      propertyType: "residential",
+      roofOwnership: "owner",
+      billTier: "350-600",
+      roofCondition: "full-sun-newer",
+      timeline: "asap-30d",
+      storageGoal: "backup-and-savings",
+      fullName: "Camila Reyes",
+      email: "camila.reyes@example.com",
+      phone: "(512) 555-0156",
+      zipCode: "78735",
+    },
+    monthlyBillUsd: 445,
+    dealValueUsd: 41200,
+    source: "Meta Instant Form",
+    assignedRep: "Jordan Vance",
+    tags: ["meta-ad", "live-sim", "battery-bundle"],
+  },
+  {
+    answers: {
+      propertyType: "commercial",
+      roofOwnership: "owner",
+      billTier: "600-plus",
+      roofCondition: "flat-commercial",
+      timeline: "asap-30d",
+      storageGoal: "backup-and-savings",
+      fullName: "Nathaniel Park (Loom Studio)",
+      email: "npark@loomstudio-demo.example",
+      phone: "(512) 555-0123",
+      zipCode: "78702",
+    },
+    monthlyBillUsd: 1420,
+    dealValueUsd: 96500,
+    source: "Google Search Ads",
+    assignedRep: "Priya Nair",
+    tags: ["commercial", "live-sim", "demand-shave"],
+  },
+  {
+    answers: {
+      propertyType: "residential",
+      roofOwnership: "owner",
+      billTier: "200-350",
+      roofCondition: "full-sun-newer",
+      timeline: "quarter-90d",
+      storageGoal: "ev-ready-expansion",
+      fullName: "Hannah & Ben Ortiz",
+      email: "ortiz.home@example.com",
+      phone: "(512) 555-0178",
+      zipCode: "78666",
+    },
+    monthlyBillUsd: 315,
+    dealValueUsd: 32600,
+    source: "Instagram Reel Ad",
+    assignedRep: "Maya Patel",
+    tags: ["ev-ready", "live-sim", "solar-hot"],
+  },
+];
