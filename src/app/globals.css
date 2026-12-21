@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+@theme inline {
+  /* Core Surfaces */
+  --color-limestone: #f6f4ef;
+  --color-warm-stone: #ede9e0;
+  --color-stone-border: #ddd7cb;
+  --color-basalt: #121619;
+  --color-basalt-elevated: #1b2126;
+  --color-basalt-border: #2a3239;
+
+  /* Typography Ink */
+  --color-ink: #161b1f;
+  --color-muted-ink: #5a646b;
+  --color-ink-inverse: #f6f4ef;
+  --color-muted-inverse: #a6b0b8;
+
+  /* Solar Accent */
+  --color-solar-amber: #e89b2d;
+  --color-solar-amber-soft: #f3c47a;
+  --color-solar-amber-deep: #c97d16;
+  --color-amber-glow: rgba(232, 155, 45, 0.18);
+
+  /* Fonts mapped from next/font/google variables on <html> */
+  --font-sans: var(--font-sans), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-serif), "Instrument Serif", Georgia, "Times New Roman", serif;
+  --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Radii & Shadows */
+  --shadow-soft-stone: 0 24px 60px -30px rgba(18, 22, 25, 0.16);
+  --shadow-basalt-float: 0 22px 54px -20px rgba(0, 0, 0, 0.55);
+  --shadow-amber-halo: 0 0 0 1px rgba(232, 155, 45, 0.28), 0 18px 50px -18px rgba(232, 155, 45, 0.35);
+}
+
+:root {
+  --surface-limestone: #f6f4ef;
+  --surface-warm-stone: #ede9e0;
+  --surface-basalt: #121619;
+  --surface-basalt-elevated: #1b2126;
+  --ink-primary: #161b1f;
+  --ink-muted: #5a646b;
+  --accent-amber: #e89b2d;
+  --accent-amber-glow: rgba(232, 155, 45, 0.18);
+  --hairline-light: rgba(22, 27, 31, 0.11);
+  --hairline-dark: rgba(246, 244, 239, 0.12);
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: var(--surface-limestone);
+  color: var(--ink-primary);
+}
+
+body {
+  font-family: var(--font-sans), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  background-color: var(--surface-limestone);
+  color: var(--ink-primary);
+  overflow-x: clip;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background-color: rgba(232, 155, 45, 0.28);
+  color: #121619;
+}
+
+/* Hairline architectural dividers */
+.hairline-light {
+  border-color: var(--hairline-light);
+}
+
+.hairline-dark {
+  border-color: var(--hairline-dark);
+}
+
+.amber-glow-surface {
+  background: radial-gradient(
+    60% 60% at 50% 0%,
+    rgba(232, 155, 45, 0.18) 0%,
+    rgba(232, 155, 45, 0) 72%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
