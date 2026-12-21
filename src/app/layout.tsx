@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, Onest } from "next/font/google";
+import { Onest } from "next/font/google";
 import { DemoSwitcher } from "@/components/demo-switcher";
+import { PageMotion } from "@/components/page-motion";
 import { BRAND } from "@/lib/solvale-data";
 import "./globals.css";
 
@@ -8,13 +9,6 @@ const onest = Onest({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-sans",
-  display: "swap",
-});
-
-const jetBrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-mono",
   display: "swap",
 });
 
@@ -33,9 +27,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${onest.variable} ${jetBrainsMono.variable}`}>
+    <html lang="en" className={`${onest.variable}`}>
       <body className="min-h-screen bg-canvas font-sans text-ink antialiased">
         {children}
+        <PageMotion />
         <DemoSwitcher />
       </body>
     </html>

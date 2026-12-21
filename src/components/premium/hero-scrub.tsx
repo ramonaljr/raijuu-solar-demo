@@ -187,7 +187,7 @@ export function HeroScrub() {
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.5, ease: EASE }}
-              className="absolute right-6 top-24 z-10 hidden items-center gap-2 rounded-full border border-white/15 bg-obsidian/55 px-3.5 py-1.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-white/90 backdrop-blur-md md:inline-flex"
+              className="absolute right-6 top-24 z-10 hidden items-center gap-2 rounded-full border border-white/15 bg-obsidian/55 px-3.5 py-1.5 font-mono text-[12px] uppercase tracking-[0.14em] text-white/90 backdrop-blur-md md:inline-flex"
             >
               <span className="relative flex h-2 w-2" aria-hidden="true">
                 <span className="absolute inline-flex h-full w-full rounded-full bg-mint opacity-75 motion-safe:animate-ping" />
@@ -209,7 +209,7 @@ export function HeroScrub() {
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.55, delay: 0.05, ease: EASE }}
-                className="inline-flex items-center gap-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-white/85"
+                className="inline-flex items-center gap-2.5 font-mono text-[12px] font-medium uppercase tracking-[0.16em] text-white/85"
               >
                 <span
                   className="h-2.5 w-2.5 rounded-[2px] bg-mint"
@@ -325,7 +325,7 @@ export function HeroScrub() {
               >
                 <div className="pointer-events-auto grid items-end gap-8 rounded-2xl border border-white/15 bg-obsidian/78 p-8 backdrop-blur-xl lg:grid-cols-12">
                   <div className="lg:col-span-6">
-                    <div className="inline-flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.16em] text-mint">
+                    <div className="inline-flex items-center gap-2 font-mono text-[12px] uppercase tracking-[0.16em] text-mint">
                       <span
                         className="h-2 w-2 rounded-[2px] bg-mint"
                         aria-hidden="true"
@@ -365,13 +365,13 @@ export function HeroScrub() {
                           key={spec.label}
                           className="rounded-xl border border-white/12 bg-white/[0.04] p-4"
                         >
-                          <span className="block font-mono text-[9.5px] uppercase tracking-[0.14em] text-white/55">
+                          <span className="block font-mono text-[12px] uppercase tracking-[0.14em] text-white/55">
                             {spec.label}
                           </span>
                           <span className="mt-1.5 block font-mono text-xl font-semibold text-mint tabular-nums">
                             {spec.value}
                           </span>
-                          <span className="mt-0.5 block text-[11px] text-white/65">
+                          <span className="mt-0.5 block text-[12px] text-white/65">
                             {spec.sub}
                           </span>
                         </div>

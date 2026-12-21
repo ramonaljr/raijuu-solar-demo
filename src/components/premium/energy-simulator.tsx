@@ -320,7 +320,7 @@ export function EnergySimulator() {
           <div className="max-w-2xl">
             <div className="mb-4 inline-flex items-center gap-2.5">
               <span className="h-2.5 w-2.5 rounded-[2px] bg-mint" aria-hidden="true" />
-              <span className={`font-mono text-[11px] font-medium uppercase tracking-[0.16em] ${isLightMode ? "text-ink/75" : "text-white/75"}`}>
+              <span className={`font-mono text-[12px] font-medium uppercase tracking-[0.16em] ${isLightMode ? "text-ink/75" : "text-white/75"}`}>
                 24-Hour Energy Flow
               </span>
             </div>
@@ -339,7 +339,7 @@ export function EnergySimulator() {
           <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
             {enableScrollClock &&
               (scrollSync ? (
-                <span className="inline-flex items-center gap-2 rounded-full border border-mint/40 bg-mint/12 px-3.5 py-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-mint-deep">
+                <span className="inline-flex items-center gap-2 rounded-full border border-mint/40 bg-mint/12 px-3.5 py-1.5 font-mono text-[12px] font-medium uppercase tracking-[0.12em] text-mint-deep">
                   <span
                     className="h-1.5 w-1.5 rounded-full bg-mint motion-safe:animate-pulse"
                     aria-hidden="true"
@@ -353,7 +353,7 @@ export function EnergySimulator() {
                     setIsPlaying(false);
                     setScrollSync(true);
                   }}
-                  className="inline-flex items-center gap-2 rounded-full border border-current/20 px-3.5 py-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] opacity-80 transition-opacity hover:opacity-100"
+                  className="inline-flex items-center gap-2 rounded-full border border-current/20 px-3.5 py-1.5 font-mono text-[12px] font-medium uppercase tracking-[0.12em] opacity-80 transition-opacity hover:opacity-100"
                 >
                   Manual Mode · Resume scroll sync
                 </button>
@@ -384,11 +384,11 @@ export function EnergySimulator() {
             className={`relative flex flex-col justify-between overflow-hidden rounded-3xl border p-6 transition-colors duration-700 sm:p-8 lg:col-span-7 ${panelClass}`}
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className={`font-mono text-[11px] uppercase tracking-[0.16em] ${mutedText}`}>
+              <span className={`font-mono text-[12px] uppercase tracking-[0.16em] ${mutedText}`}>
                 9.6 kW Array + 15 kWh Basalt LFP
               </span>
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[10.5px] uppercase tracking-[0.14em] tabular-nums ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[12px] uppercase tracking-[0.14em] tabular-nums ${
                   gridExporting
                     ? "bg-emerald-500/15 text-emerald-500"
                     : gridImporting
@@ -548,7 +548,7 @@ export function EnergySimulator() {
                     fill={isLightMode ? "#FFFFFF" : "#050505"}
                     style={{
                       fontFamily: "var(--font-sans)",
-                      fontSize: "11px",
+                      fontSize: "12px",
                       fontWeight: 600,
                       letterSpacing: "0.02em",
                     }}
@@ -561,7 +561,7 @@ export function EnergySimulator() {
                     fill={isLightMode ? "#01F091" : "#008751"}
                     style={{
                       fontFamily: "var(--font-mono)",
-                      fontSize: "9.5px",
+                      fontSize: "12px",
                       letterSpacing: "0.14em",
                     }}
                   >
@@ -587,7 +587,7 @@ export function EnergySimulator() {
                     fill={nodeSub}
                     style={{
                       fontFamily: "var(--font-mono)",
-                      fontSize: "9.5px",
+                      fontSize: "12px",
                       letterSpacing: "0.16em",
                     }}
                   >
@@ -626,7 +626,7 @@ export function EnergySimulator() {
                     fill={nodeSub}
                     style={{
                       fontFamily: "var(--font-mono)",
-                      fontSize: "9.5px",
+                      fontSize: "12px",
                       letterSpacing: "0.15em",
                     }}
                   >
@@ -665,7 +665,7 @@ export function EnergySimulator() {
                     fill={nodeSub}
                     style={{
                       fontFamily: "var(--font-mono)",
-                      fontSize: "9.5px",
+                      fontSize: "12px",
                       letterSpacing: "0.15em",
                     }}
                   >
@@ -744,7 +744,7 @@ export function EnergySimulator() {
                     fill={nodeSub}
                     style={{
                       fontFamily: "var(--font-mono)",
-                      fontSize: "9.5px",
+                      fontSize: "12px",
                       letterSpacing: "0.15em",
                     }}
                   >
@@ -789,7 +789,7 @@ export function EnergySimulator() {
             <div className={`rounded-3xl border p-6 transition-colors duration-700 ${panelClass}`}>
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <span className={`font-mono text-[10.5px] uppercase tracking-[0.16em] ${mutedText}`}>
+                  <span className={`font-mono text-[12px] uppercase tracking-[0.16em] ${mutedText}`}>
                     Active Hour
                   </span>
                   <div className="mt-1 font-mono text-3xl font-semibold tracking-[-0.03em] tabular-nums">
@@ -822,7 +822,7 @@ export function EnergySimulator() {
 
               {/* 24h Mini Curve (Clickable) */}
               <div className="mt-6">
-                <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em]">
+                <div className="mb-1.5 flex items-center justify-between font-mono text-[12px] uppercase tracking-[0.14em]">
                   <span className="inline-flex items-center gap-1.5 text-solar-amber">
                     <span className="h-1.5 w-3 rounded-full bg-solar-amber" aria-hidden="true" />
                     Solar Output
@@ -902,7 +902,7 @@ export function EnergySimulator() {
                     className="solvale-slider relative z-10 h-6 w-full cursor-pointer"
                   />
                 </div>
-                <div className={`mt-1 flex justify-between font-mono text-[10px] tabular-nums ${mutedText}`}>
+                <div className={`mt-1 flex justify-between font-mono text-[12px] tabular-nums ${mutedText}`}>
                   <span>00:00</span>
                   <span>06:00</span>
                   <span>12:00</span>
@@ -924,7 +924,7 @@ export function EnergySimulator() {
                         setIsPlaying(false);
                         setHour(preset.hour);
                       }}
-                      className={`rounded-xl border px-3 py-2 text-left font-mono text-[11px] font-medium transition-all tabular-nums ${
+                      className={`rounded-xl border px-3 py-2 text-left font-mono text-[12px] font-medium transition-all tabular-nums ${
                         isActive
                           ? "border-solar-amber bg-solar-amber/15 text-solar-amber"
                           : isLightMode
@@ -942,7 +942,7 @@ export function EnergySimulator() {
             {/* 4 Tabular Live Readout Cards */}
             <div className="grid grid-cols-2 gap-3.5">
               <div className={`rounded-2xl border p-4 transition-colors duration-700 ${panelClass}`}>
-                <div className={`flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] ${mutedText}`}>
+                <div className={`flex items-center gap-2 font-mono text-[12px] uppercase tracking-[0.14em] ${mutedText}`}>
                   <Sun className="h-3.5 w-3.5 text-solar-amber" aria-hidden="true" />
                   Solar Output
                 </div>
@@ -953,7 +953,7 @@ export function EnergySimulator() {
               </div>
 
               <div className={`rounded-2xl border p-4 transition-colors duration-700 ${panelClass}`}>
-                <div className={`flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] ${mutedText}`}>
+                <div className={`flex items-center gap-2 font-mono text-[12px] uppercase tracking-[0.14em] ${mutedText}`}>
                   <Home className="h-3.5 w-3.5" aria-hidden="true" />
                   Home Demand
                 </div>
@@ -964,7 +964,7 @@ export function EnergySimulator() {
               </div>
 
               <div className={`rounded-2xl border p-4 transition-colors duration-700 ${panelClass}`}>
-                <div className={`flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] ${mutedText}`}>
+                <div className={`flex items-center gap-2 font-mono text-[12px] uppercase tracking-[0.14em] ${mutedText}`}>
                   <BatteryCharging className="h-3.5 w-3.5 text-solar-amber" aria-hidden="true" />
                   Battery SOC
                 </div>
@@ -975,7 +975,7 @@ export function EnergySimulator() {
               </div>
 
               <div className={`rounded-2xl border p-4 transition-colors duration-700 ${panelClass}`}>
-                <div className={`flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] ${mutedText}`}>
+                <div className={`flex items-center gap-2 font-mono text-[12px] uppercase tracking-[0.14em] ${mutedText}`}>
                   <UtilityPole className="h-3.5 w-3.5" aria-hidden="true" />
                   {gridExporting ? "Grid Export" : gridImporting ? "Grid Import" : "Grid Standby"}
                 </div>

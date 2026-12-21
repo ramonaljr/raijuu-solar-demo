@@ -8,6 +8,7 @@ import {
   useReducedMotion,
   useScroll,
   useTransform,
+  type MotionValue,
 } from "motion/react";
 import {
   ArrowRight,
@@ -26,36 +27,45 @@ type FilterValue = "all" | PropertyType;
 
 function ProjectCard({
   project,
+  index,
+  total,
+  stack,
   activeSlide,
   prefersReducedMotion,
   onSelectSlide,
   onMoveSlide,
 }: {
   project: InstallationCase;
+  index: number;
+  total: number;
+  stack: MotionValue<number>;
   activeSlide: number;
   prefersReducedMotion: boolean;
   onSelectSlide: (dotIdx: number) => void;
   onMoveSlide: (delta: number) => void;
 }) {
-  const cardRef = useRef<HTMLElement | null>(null);
-  const { scrollYProgress } = useScroll({
-    target: cardRef,
-    offset: ["start end", "center center"],
-  });
-  const cardScale = useTransform(scrollYProgress, [0, 0.7], [0.965, 1]);
+  // Each card pins, then sinks back a little as the next one covers it
+  const cardScale = useTransform(
+    stack,
+    [index / total, 1],
+    [1, 1 - (total - 1 - index) * 0.04],
+  );
   const currentPhoto = project.gallery[activeSlide] ?? project.gallery[0];
 
   return (
     <motion.article
-      ref={cardRef}
-      layout
-      style={prefersReducedMotion ? undefined : { scale: cardScale }}
-      className="grid origin-center overflow-hidden rounded-2xl border border-line bg-white shadow-[0_14px_40px_-28px_rgba(0,0,0,0.18)] will-change-transform lg:grid-cols-12"
+      data-stack-card
+      style={
+        prefersReducedMotion
+          ? undefined
+          : { scale: cardScale, top: `${88 + index * 18}px` }
+      }
+      className="grid origin-top motion-safe:lg:[@media(min-height:760px)]:sticky overflow-hidden rounded-2xl border border-line bg-white shadow-[0_14px_40px_-28px_rgba(0,0,0,0.18)] will-change-transform lg:grid-cols-12"
     >
       {/* Left Details + RESULT 3-Box Grid */}
       <div className="flex flex-col justify-between p-7 sm:p-9 lg:col-span-6">
         <div>
-          <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-muted-ink">
+          <div className="flex items-center gap-2 font-mono text-[12px] uppercase tracking-[0.14em] text-muted-ink">
             <MapPin
               className="h-3.5 w-3.5 text-mint-deep"
               aria-hidden="true"
@@ -102,12 +112,12 @@ function ProjectCard({
 
           {/* Solvance 3-Box RESULT Grid */}
           <div className="mt-8">
-            <p className="font-mono text-[10.5px] font-medium uppercase tracking-[0.16em] text-muted-ink">
+            <p className="font-mono text-[12px] font-medium uppercase tracking-[0.16em] text-muted-ink">
               Result
             </p>
             <div className="mt-2.5 grid grid-cols-3 gap-2.5">
               <div className="rounded-lg border border-line bg-canvas p-3.5">
-                <span className="block font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted-ink">
+                <span className="block font-mono text-[12px] uppercase tracking-[0.12em] text-muted-ink">
                   Power Rating
                 </span>
                 <span className="mt-1 block font-mono text-sm font-semibold text-ink tabular-nums sm:text-base">
@@ -115,7 +125,7 @@ function ProjectCard({
                 </span>
               </div>
               <div className="rounded-lg border border-line bg-canvas p-3.5">
-                <span className="block font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted-ink">
+                <span className="block font-mono text-[12px] uppercase tracking-[0.12em] text-muted-ink">
                   Storage
                 </span>
                 <span className="mt-1 block font-mono text-sm font-semibold text-ink tabular-nums sm:text-base">
@@ -123,7 +133,7 @@ function ProjectCard({
                 </span>
               </div>
               <div className="rounded-lg border border-line bg-canvas p-3.5">
-                <span className="block font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted-ink">
+                <span className="block font-mono text-[12px] uppercase tracking-[0.12em] text-muted-ink">
                   Est. Savings
                 </span>
                 <span className="mt-1 block font-mono text-sm font-semibold text-mint-deep tabular-nums sm:text-base">
@@ -153,7 +163,7 @@ function ProjectCard({
       {/* Right Interactive Photo Carousel */}
       <div className="relative aspect-[4/3] overflow-hidden bg-obsidian lg:col-span-6 lg:aspect-auto lg:min-h-[380px]">
         {project.gallery.length > 1 && (
-          <div className="absolute right-4 top-4 z-10 rounded-full border border-white/15 bg-obsidian/65 px-3 py-1 font-mono text-[10.5px] font-medium tracking-[0.12em] text-white/90 tabular-nums backdrop-blur-md">
+          <div className="absolute right-4 top-4 z-10 rounded-full border border-white/15 bg-obsidian/65 px-3 py-1 font-mono text-[12px] font-medium tracking-[0.12em] text-white/90 tabular-nums backdrop-blur-md">
             {String(activeSlide + 1).padStart(2, "0")} /{" "}
             {String(project.gallery.length).padStart(2, "0")}
           </div>
@@ -232,6 +242,12 @@ export function Installations() {
     setMounted(true);
   }, []);
 
+  const stackRef = useRef<HTMLDivElement | null>(null);
+  const { scrollYProgress: stack } = useScroll({
+    target: stackRef,
+    offset: ["start start", "end end"],
+  });
+
   const visible =
     filter === "all"
       ? INSTALLATIONS
@@ -260,7 +276,7 @@ export function Installations() {
           className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between"
         >
           <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-ink/75">
+            <div className="inline-flex items-center gap-2.5 font-mono text-[12px] font-medium uppercase tracking-[0.16em] text-ink/75">
               <span
                 className="h-2.5 w-2.5 rounded-[2px] bg-mint"
                 aria-hidden="true"
@@ -316,12 +332,15 @@ export function Installations() {
           </div>
         </motion.div>
 
-        {/* Solvance Wide Project Cards with Scroll-Linked Scale Settle */}
-        <div className="mt-12 space-y-8">
-          {visible.map((project) => (
+        {/* Solvance Wide project cards that pin and stack on scroll */}
+        <div ref={stackRef} className="relative mt-12 space-y-8 lg:space-y-16">
+          {visible.map((project, index) => (
             <ProjectCard
               key={project.id}
               project={project}
+              index={index}
+              total={visible.length}
+              stack={stack}
               activeSlide={slideIndexById[project.id] ?? 0}
               prefersReducedMotion={prefersReducedMotion}
               onSelectSlide={(dotIdx) =>

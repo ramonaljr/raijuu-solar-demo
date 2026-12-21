@@ -80,7 +80,7 @@ export function ServicesForest() {
           className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between"
         >
           <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-white/80">
+            <div className="inline-flex items-center gap-2.5 font-mono text-[12px] font-medium uppercase tracking-[0.16em] text-white/80">
               <span
                 className="h-2.5 w-2.5 rounded-[2px] bg-mint"
                 aria-hidden="true"
@@ -142,14 +142,14 @@ export function ServicesForest() {
 
                   {/* Subtle Obsidian Glass Hardware Spec Overlay */}
                   <div className="absolute inset-x-4 bottom-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/15 bg-obsidian/75 px-4 py-3 backdrop-blur-md">
-                    <div className="flex items-center gap-2 font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-white/95">
+                    <div className="flex items-center gap-2 font-mono text-[12px] font-medium uppercase tracking-[0.12em] text-white/95">
                       <span
                         className="h-2 w-2 rounded-[2px] bg-mint"
                         aria-hidden="true"
                       />
                       {service.specBadge}
                     </div>
-                    <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums">
+                    <div className="flex items-center gap-2 font-mono text-[12px] tabular-nums">
                       <span className="text-white/55">
                         {service.metricLabel}
                       </span>
@@ -251,7 +251,7 @@ export function ServicesForest() {
           >
             <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
               <div>
-                <div className="inline-flex items-center gap-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-white/75">
+                <div className="inline-flex items-center gap-2.5 font-mono text-[12px] font-medium uppercase tracking-[0.16em] text-white/75">
                   <span
                     className="h-2.5 w-2.5 rounded-[2px] bg-mint"
                     aria-hidden="true"
@@ -298,7 +298,7 @@ export function ServicesForest() {
                         <span className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-mint/45 bg-obsidian font-mono text-xs font-semibold text-mint tabular-nums">
                           {phase.step}
                         </span>
-                        <span className="rounded-full border border-white/15 bg-white/8 px-3 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-white/85">
+                        <span className="rounded-full border border-white/15 bg-white/8 px-3 py-1 font-mono text-[12px] font-medium uppercase tracking-[0.12em] text-white/85">
                           {phase.duration}
                         </span>
                       </div>
@@ -311,7 +311,7 @@ export function ServicesForest() {
                     </div>
 
                     <div className="mt-8 border-t border-white/12 pt-4">
-                      <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-white/45">
+                      <span className="block font-mono text-[12px] uppercase tracking-[0.14em] text-white/45">
                         Deliverable
                       </span>
                       <span className="mt-1 block text-sm font-medium text-mint">
@@ -324,7 +324,7 @@ export function ServicesForest() {
                 {/* 5th Closing Resolution Card Guaranteeing Positive Pan Overflow */}
                 <article className="flex w-[360px] shrink-0 flex-col justify-between rounded-2xl border border-mint/45 bg-obsidian p-8 text-white shadow-[0_24px_56px_-22px_rgba(1,240,145,0.28)]">
                   <div>
-                    <span className="inline-flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.15em] text-mint">
+                    <span className="inline-flex items-center gap-2 font-mono text-[12px] uppercase tracking-[0.15em] text-mint">
                       <span
                         className="h-2 w-2 rounded-[2px] bg-mint"
                         aria-hidden="true"
@@ -379,7 +379,7 @@ export function ServicesForest() {
                       <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-mint/40 bg-obsidian font-mono text-xs font-semibold text-mint tabular-nums">
                         {phase.step}
                       </span>
-                      <span className="rounded-full border border-white/15 bg-white/8 px-3 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-white/85">
+                      <span className="rounded-full border border-white/15 bg-white/8 px-3 py-1 font-mono text-[12px] font-medium uppercase tracking-[0.12em] text-white/85">
                         {phase.duration}
                       </span>
                     </div>
@@ -392,7 +392,7 @@ export function ServicesForest() {
                   </div>
 
                   <div className="mt-5 border-t border-white/12 pt-4">
-                    <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-white/45">
+                    <span className="block font-mono text-[12px] uppercase tracking-[0.14em] text-white/45">
                       Deliverable
                     </span>
                     <span className="mt-1 block text-xs font-medium text-mint">

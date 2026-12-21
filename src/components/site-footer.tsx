@@ -99,7 +99,7 @@ export function SiteFooter({ tone = "dark" }: SiteFooterProps) {
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:col-span-7 lg:pl-10">
             <div>
               <h3
-                className={`font-mono text-[11px] font-medium uppercase tracking-[0.14em] ${
+                className={`font-mono text-[12px] font-medium uppercase tracking-[0.14em] ${
                   isLight ? "text-muted-ink" : "text-white/45"
                 }`}
               >
@@ -132,7 +132,7 @@ export function SiteFooter({ tone = "dark" }: SiteFooterProps) {
 
             <div>
               <h3
-                className={`font-mono text-[11px] font-medium uppercase tracking-[0.14em] ${
+                className={`font-mono text-[12px] font-medium uppercase tracking-[0.14em] ${
                   isLight ? "text-muted-ink" : "text-white/45"
                 }`}
               >
@@ -180,7 +180,7 @@ export function SiteFooter({ tone = "dark" }: SiteFooterProps) {
 
             <div className="col-span-2 sm:col-span-1">
               <h3
-                className={`font-mono text-[11px] font-medium uppercase tracking-[0.14em] ${
+                className={`font-mono text-[12px] font-medium uppercase tracking-[0.14em] ${
                   isLight ? "text-muted-ink" : "text-white/45"
                 }`}
               >

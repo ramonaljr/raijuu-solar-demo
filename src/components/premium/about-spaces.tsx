@@ -150,7 +150,7 @@ export function AboutSpaces() {
               style={prefersReducedMotion ? undefined : { y: badgeY }}
               className="absolute bottom-6 left-6 rounded-xl border border-white/15 bg-obsidian px-5 py-4 text-white shadow-[0_24px_54px_-20px_rgba(0,0,0,0.48)] sm:left-10"
             >
-              <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-white/60">
+              <div className="flex items-center gap-2 font-mono text-[12px] uppercase tracking-[0.16em] text-white/60">
                 <span className="h-2 w-2 rounded-[2px] bg-mint" aria-hidden="true" />
                 Avg. Bill Offset
               </div>
@@ -168,7 +168,7 @@ export function AboutSpaces() {
             transition={{ duration: 0.65, ease: EASE }}
             className="lg:col-span-6 lg:pl-4"
           >
-            <div className="inline-flex items-center gap-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-ink/75">
+            <div className="inline-flex items-center gap-2.5 font-mono text-[12px] font-medium uppercase tracking-[0.16em] text-ink/75">
               <span className="h-2.5 w-2.5 rounded-[2px] bg-mint" aria-hidden="true" />
               About Solvale
             </div>
@@ -187,7 +187,7 @@ export function AboutSpaces() {
 
             <dl className="mt-8 grid grid-cols-3 gap-4 border-y border-line py-6">
               <div>
-                <dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-ink">
+                <dt className="font-mono text-[12px] uppercase tracking-[0.14em] text-muted-ink">
                   Installed
                 </dt>
                 <dd className="mt-1 font-mono text-2xl font-semibold tracking-[-0.02em] text-ink tabular-nums">
@@ -195,7 +195,7 @@ export function AboutSpaces() {
                 </dd>
               </div>
               <div>
-                <dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-ink">
+                <dt className="font-mono text-[12px] uppercase tracking-[0.14em] text-muted-ink">
                   Capacity
                 </dt>
                 <dd className="mt-1 font-mono text-2xl font-semibold tracking-[-0.02em] text-ink tabular-nums">
@@ -203,7 +203,7 @@ export function AboutSpaces() {
                 </dd>
               </div>
               <div>
-                <dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-ink">
+                <dt className="font-mono text-[12px] uppercase tracking-[0.14em] text-muted-ink">
                   Coverage
                 </dt>
                 <dd className="mt-1 font-mono text-2xl font-semibold tracking-[-0.02em] text-mint-deep tabular-nums">
@@ -238,7 +238,7 @@ export function AboutSpaces() {
       >
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-ink/75">
+            <div className="inline-flex items-center gap-2.5 font-mono text-[12px] font-medium uppercase tracking-[0.16em] text-ink/75">
               <span className="h-2.5 w-2.5 rounded-[2px] bg-mint" aria-hidden="true" />
               What We Power
             </div>
@@ -343,7 +343,7 @@ export function AboutSpaces() {
                 />
 
                 {/* Floating Live Telemetry Pill */}
-                <div className="absolute left-5 top-5 z-10 inline-flex items-center gap-2 rounded-full border border-white/15 bg-obsidian/70 px-3.5 py-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-white/95 backdrop-blur-md sm:left-8 sm:top-8">
+                <div className="absolute left-5 top-5 z-10 inline-flex items-center gap-2 rounded-full border border-white/15 bg-obsidian/70 px-3.5 py-1.5 font-mono text-[12px] font-medium uppercase tracking-[0.12em] text-white/95 backdrop-blur-md sm:left-8 sm:top-8">
                   <span
                     className="h-2 w-2 rounded-full bg-mint motion-safe:animate-pulse"
                     aria-hidden="true"
@@ -363,7 +363,7 @@ export function AboutSpaces() {
                       {activeSpace.highlights.map((chip) => (
                         <span
                           key={chip}
-                          className="rounded-full border border-white/20 bg-white/10 px-3 py-1 font-mono text-[10.5px] uppercase tracking-[0.08em] text-white/90 backdrop-blur-sm"
+                          className="rounded-full border border-white/20 bg-white/10 px-3 py-1 font-mono text-[12px] uppercase tracking-[0.08em] text-white/90 backdrop-blur-sm"
                         >
                           {chip}
                         </span>
@@ -373,7 +373,7 @@ export function AboutSpaces() {
 
                   <div className="flex shrink-0 gap-3">
                     <div className="rounded-lg border border-white/15 bg-obsidian/70 px-4 py-3 backdrop-blur-md">
-                      <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-white/60">
+                      <span className="block font-mono text-[12px] uppercase tracking-[0.14em] text-white/60">
                         {activeSpace.statLabel}
                       </span>
                       <span className="mt-0.5 block font-mono text-xl font-semibold text-mint tabular-nums">
@@ -381,7 +381,7 @@ export function AboutSpaces() {
                       </span>
                     </div>
                     <div className="rounded-lg border border-white/15 bg-obsidian/70 px-4 py-3 backdrop-blur-md">
-                      <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-white/60">
+                      <span className="block font-mono text-[12px] uppercase tracking-[0.14em] text-white/60">
                         {activeSpace.secondaryLabel}
                       </span>
                       <span className="mt-0.5 block font-mono text-xl font-semibold text-white tabular-nums">

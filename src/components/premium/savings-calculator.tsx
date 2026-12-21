@@ -144,7 +144,7 @@ export function SavingsCalculator() {
         >
           <div className="mb-4 inline-flex items-center gap-2.5">
             <span className="h-2.5 w-2.5 rounded-[2px] bg-mint" aria-hidden="true" />
-            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-ink/75">
+            <span className="font-mono text-[12px] font-medium uppercase tracking-[0.16em] text-ink/75">
               Savings &amp; Payback Calculator
             </span>
           </div>
@@ -177,7 +177,7 @@ export function SavingsCalculator() {
                 <div className="flex items-end justify-between gap-4">
                   <label
                     htmlFor="monthly-bill-slider"
-                    className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-ink"
+                    className="font-mono text-[12px] uppercase tracking-[0.16em] text-muted-ink"
                   >
                     Avg. Monthly Electric Bill
                   </label>
@@ -210,7 +210,7 @@ export function SavingsCalculator() {
                   />
                 </div>
 
-                <div className="mt-2 flex justify-between font-mono text-[10.5px] text-muted-ink tabular-nums">
+                <div className="mt-2 flex justify-between font-mono text-[12px] text-muted-ink tabular-nums">
                   <span>$120</span>
                   <span>$350</span>
                   <span>$600</span>
@@ -220,7 +220,7 @@ export function SavingsCalculator() {
 
               {/* Residential | Commercial Segmented Toggle */}
               <div>
-                <span className="mb-2.5 block font-mono text-[11px] uppercase tracking-[0.16em] text-muted-ink">
+                <span className="mb-2.5 block font-mono text-[12px] uppercase tracking-[0.16em] text-muted-ink">
                   Property Type
                 </span>
                 <div
@@ -267,7 +267,7 @@ export function SavingsCalculator() {
 
               {/* Full Sun | Mixed Shade Segmented Toggle */}
               <div>
-                <span className="mb-2.5 block font-mono text-[11px] uppercase tracking-[0.16em] text-muted-ink">
+                <span className="mb-2.5 block font-mono text-[12px] uppercase tracking-[0.16em] text-muted-ink">
                   Roof Sun Exposure
                 </span>
                 <div
@@ -360,7 +360,7 @@ export function SavingsCalculator() {
               </button>
             </div>
 
-            <p className="mt-8 border-t border-stone-border pt-5 text-[11.5px] leading-relaxed text-muted-ink">
+            <p className="mt-8 border-t border-stone-border pt-5 text-[12px] leading-relaxed text-muted-ink">
               {SOLAR_CALCULATOR_CONFIG.disclaimer}
             </p>
           </div>
@@ -380,7 +380,7 @@ export function SavingsCalculator() {
               {/* Hero Readout: Annual Savings */}
               <div className="flex flex-wrap items-end justify-between gap-6 border-b border-white/10 pb-8">
                 <div>
-                  <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-solar-amber-soft">
+                  <span className="font-mono text-[12px] uppercase tracking-[0.18em] text-solar-amber-soft">
                     Estimated Annual Savings
                   </span>
                   <div className="mt-2 font-sans text-[clamp(3.1rem,5.8vw,4.6rem)] font-semibold leading-none tracking-[-0.04em] text-white tabular-nums">
@@ -402,7 +402,7 @@ export function SavingsCalculator() {
                 </div>
 
                 <div className="rounded-2xl border border-white/12 bg-white/[0.04] px-5 py-3.5 text-right">
-                  <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-muted-inverse">
+                  <span className="block font-mono text-[12px] uppercase tracking-[0.16em] text-muted-inverse">
                     Recommended Size
                   </span>
                   <span className="mt-1 block font-mono text-2xl font-semibold text-limestone tabular-nums">
@@ -412,7 +412,7 @@ export function SavingsCalculator() {
                       reduceMotion={prefersReducedMotion}
                     />
                   </span>
-                  <span className="block font-mono text-[10.5px] text-solar-amber-soft tabular-nums">
+                  <span className="block font-mono text-[12px] text-solar-amber-soft tabular-nums">
                     {estimate.panelCount} panels
                     {estimate.batteryKwh > 0
                       ? ` · ${estimate.batteryKwh} kWh LFP`
@@ -424,7 +424,7 @@ export function SavingsCalculator() {
               {/* Secondary KPI Pair */}
               <div className="mt-8 grid gap-6 sm:grid-cols-2">
                 <div className="rounded-2xl border border-white/10 bg-basalt-elevated/80 p-5">
-                  <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.16em] text-muted-inverse">
+                  <div className="flex items-center gap-2 font-mono text-[12px] uppercase tracking-[0.16em] text-muted-inverse">
                     <Zap className="h-3.5 w-3.5 text-solar-amber" aria-hidden="true" />
                     25-Year Net Value
                   </div>
@@ -441,7 +441,7 @@ export function SavingsCalculator() {
                 </div>
 
                 <div className="rounded-2xl border border-white/10 bg-basalt-elevated/80 p-5">
-                  <div className="flex items-center justify-between gap-2 font-mono text-[10.5px] uppercase tracking-[0.16em] text-muted-inverse">
+                  <div className="flex items-center justify-between gap-2 font-mono text-[12px] uppercase tracking-[0.16em] text-muted-inverse">
                     <span className="inline-flex items-center gap-2">
                       <ShieldCheck
                         className="h-3.5 w-3.5 text-solar-amber"
@@ -472,7 +472,7 @@ export function SavingsCalculator() {
                       className="h-full w-full rounded-full bg-gradient-to-r from-solar-amber-deep via-solar-amber to-solar-amber-soft"
                     />
                   </div>
-                  <div className="mt-2 flex justify-between font-mono text-[10px] text-muted-inverse tabular-nums">
+                  <div className="mt-2 flex justify-between font-mono text-[12px] text-muted-inverse tabular-nums">
                     <span>Faster ROI (4.5 yr)</span>
                     <span>14.5 yr</span>
                   </div>
@@ -482,7 +482,7 @@ export function SavingsCalculator() {
               {/* Compact Cost Ledger */}
               <div className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 rounded-2xl border border-white/10 bg-white/[0.025] p-5 sm:grid-cols-4">
                 <div>
-                  <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-muted-inverse">
+                  <span className="block font-mono text-[12px] uppercase tracking-[0.14em] text-muted-inverse">
                     Gross Cost
                   </span>
                   <span className="mt-1 block font-mono text-sm font-medium text-limestone tabular-nums">
@@ -490,7 +490,7 @@ export function SavingsCalculator() {
                   </span>
                 </div>
                 <div>
-                  <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-muted-inverse">
+                  <span className="block font-mono text-[12px] uppercase tracking-[0.14em] text-muted-inverse">
                     Est. 30% Credit
                   </span>
                   <span className="mt-1 block font-mono text-sm font-medium text-emerald-400 tabular-nums">
@@ -498,7 +498,7 @@ export function SavingsCalculator() {
                   </span>
                 </div>
                 <div>
-                  <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-muted-inverse">
+                  <span className="block font-mono text-[12px] uppercase tracking-[0.14em] text-muted-inverse">
                     Net Cost
                   </span>
                   <span className="mt-1 block font-mono text-sm font-medium text-limestone tabular-nums">
@@ -506,7 +506,7 @@ export function SavingsCalculator() {
                   </span>
                 </div>
                 <div>
-                  <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-muted-inverse">
+                  <span className="block font-mono text-[12px] uppercase tracking-[0.14em] text-muted-inverse">
                     CO₂ Offset
                   </span>
                   <span className="mt-1 block font-mono text-sm font-medium text-limestone tabular-nums">

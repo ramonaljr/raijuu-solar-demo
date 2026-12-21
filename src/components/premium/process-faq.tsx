@@ -68,7 +68,7 @@ export function ProcessFaq() {
             className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
           >
             <div>
-              <div className="inline-flex items-center gap-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-ink/75">
+              <div className="inline-flex items-center gap-2.5 font-mono text-[12px] font-medium uppercase tracking-[0.16em] text-ink/75">
                 <span
                   className="h-2.5 w-2.5 rounded-[2px] bg-mint"
                   aria-hidden="true"
@@ -113,7 +113,7 @@ export function ProcessFaq() {
                 <div className="flex flex-1 flex-col justify-between p-6">
                   <div>
                     <div className="flex items-center gap-3">
-                      <span className="rounded-full bg-obsidian px-3 py-1 text-[11px] font-medium text-white">
+                      <span className="rounded-full bg-obsidian px-3 py-1 text-[12px] font-medium text-white">
                         {post.category}
                       </span>
                       <span className="text-xs text-muted-ink">
@@ -139,7 +139,7 @@ export function ProcessFaq() {
                         <p className="text-xs font-semibold text-ink">
                           {post.author}
                         </p>
-                        <p className="text-[11px] text-muted-ink">{post.date}</p>
+                        <p className="text-[12px] text-muted-ink">{post.date}</p>
                       </div>
                     </div>
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink transition-colors group-hover:text-mint-deep">
@@ -206,10 +206,10 @@ export function ProcessFaq() {
 
               <div className="p-6 sm:p-8">
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="rounded-full bg-obsidian px-3 py-1 text-[11px] font-medium text-white">
+                  <span className="rounded-full bg-obsidian px-3 py-1 text-[12px] font-medium text-white">
                     {activePost.category}
                   </span>
-                  <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted-ink">
+                  <span className="font-mono text-[12px] uppercase tracking-[0.1em] text-muted-ink">
                     {activePost.readTime} · {activePost.date}
                   </span>
                 </div>
@@ -231,7 +231,7 @@ export function ProcessFaq() {
                     <p className="text-xs font-semibold text-ink">
                       {activePost.author}
                     </p>
-                    <p className="text-[11px] text-muted-ink">
+                    <p className="text-[12px] text-muted-ink">
                       Solvale Solar Engineering Team
                     </p>
                   </div>
@@ -239,7 +239,7 @@ export function ProcessFaq() {
 
                 {/* Highlighted Key Takeaway */}
                 <div className="mt-6 rounded-xl border border-mint/40 bg-forest p-5 text-white">
-                  <span className="block font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-mint">
+                  <span className="block font-mono text-[12px] font-semibold uppercase tracking-[0.16em] text-mint">
                     Key Takeaway
                   </span>
                   <p className="mt-1.5 text-sm leading-relaxed text-white/90">
@@ -296,7 +296,7 @@ export function ProcessFaq() {
             className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between"
           >
             <div className="max-w-xl">
-              <div className="inline-flex items-center gap-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-ink/75">
+              <div className="inline-flex items-center gap-2.5 font-mono text-[12px] font-medium uppercase tracking-[0.16em] text-ink/75">
                 <span
                   className="h-2.5 w-2.5 rounded-[2px] bg-mint"
                   aria-hidden="true"
@@ -351,10 +351,10 @@ export function ProcessFaq() {
                       ))}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex rounded-full bg-obsidian px-3 py-1 font-mono text-[10.5px] font-medium text-mint tabular-nums">
+                      <span className="inline-flex rounded-full bg-obsidian px-3 py-1 font-mono text-[12px] font-medium text-mint tabular-nums">
                         {review.billDelta}
                       </span>
-                      <span className="inline-flex rounded-full bg-mint/20 px-3 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] text-mint-deep tabular-nums">
+                      <span className="inline-flex rounded-full bg-mint/20 px-3 py-1 font-mono text-[12px] font-semibold uppercase tracking-[0.1em] text-mint-deep tabular-nums">
                         {review.metric}
                       </span>
                     </div>
@@ -380,7 +380,7 @@ export function ProcessFaq() {
                       </div>
                     </div>
                   </div>
-                  <span className="rounded-md bg-canvas px-2.5 py-1 font-mono text-[11px] font-medium text-ink/75 tabular-nums">
+                  <span className="rounded-md bg-canvas px-2.5 py-1 font-mono text-[12px] font-medium text-ink/75 tabular-nums">
                     {review.system}
                   </span>
                 </figcaption>
@@ -400,7 +400,7 @@ export function ProcessFaq() {
           <div className="grid gap-12 lg:grid-cols-12 lg:gap-14">
             {/* Left Sticky Heading + Direct Engineering Desk Card */}
             <div className="lg:sticky lg:top-28 lg:col-span-5 lg:self-start">
-              <div className="inline-flex items-center gap-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-ink/75">
+              <div className="inline-flex items-center gap-2.5 font-mono text-[12px] font-medium uppercase tracking-[0.16em] text-ink/75">
                 <span
                   className="h-2.5 w-2.5 rounded-[2px] bg-mint"
                   aria-hidden="true"
@@ -419,7 +419,7 @@ export function ProcessFaq() {
               </p>
 
               <div className="mt-8 rounded-2xl border border-white/10 bg-obsidian p-6 text-white shadow-[0_24px_54px_-22px_rgba(0,0,0,0.45)] sm:p-7">
-                <div className="inline-flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-mint">
+                <div className="inline-flex items-center gap-2 font-mono text-[12px] uppercase tracking-[0.14em] text-mint">
                   <Zap className="h-3.5 w-3.5" aria-hidden="true" />
                   Direct Engineering Desk
                 </div>
@@ -552,7 +552,7 @@ export function ProcessFaq() {
               <p className="max-w-md text-[16px] leading-[1.6] text-white/80">
                 Run your numbers through our 60-second solar qualifier and watch
                 instant AI lead scoring, CRM routing, and SMS follow-up fire
-                inside our live GHL dashboard preview.
+                inside our CRM demo.
               </p>
 
               <div className="mt-7 flex flex-wrap items-center gap-3">

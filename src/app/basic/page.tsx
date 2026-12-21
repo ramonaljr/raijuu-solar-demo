@@ -146,7 +146,7 @@ export default function BasicPage() {
 
           <div className="relative z-10 mx-auto w-full max-w-6xl px-5 py-16 sm:px-8">
             <div className="max-w-xl text-limestone">
-              <p className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-basalt/55 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.14em] text-limestone/85">
+              <p className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-basalt/55 px-3 py-1 font-mono text-[12px] uppercase tracking-[0.14em] text-limestone/85">
                 <span
                   className="h-1.5 w-1.5 rounded-full bg-solar-amber"
                   aria-hidden="true"
@@ -203,7 +203,7 @@ export default function BasicPage() {
         <section id="services" className="scroll-mt-20 py-20 sm:py-24">
           <div className="mx-auto max-w-6xl px-5 sm:px-8">
             <div className="max-w-2xl">
-              <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-solar-amber-deep">
+              <p className="font-mono text-[12px] uppercase tracking-[0.16em] text-solar-amber-deep">
                 Services
               </p>
               <h2 className="mt-2 font-serif text-3xl font-normal tracking-[-0.02em] text-ink sm:text-4xl">
@@ -257,7 +257,7 @@ export default function BasicPage() {
           <div className="mx-auto max-w-6xl px-5 sm:px-8">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div className="max-w-2xl">
-                <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-solar-amber-deep">
+                <p className="font-mono text-[12px] uppercase tracking-[0.16em] text-solar-amber-deep">
                   Completed Projects
                 </p>
                 <h2 className="mt-2 font-serif text-3xl font-normal tracking-[-0.02em] text-ink sm:text-4xl">
@@ -281,7 +281,7 @@ export default function BasicPage() {
                       alt={project.displayAlt}
                       className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                     />
-                    <span className="absolute left-3 top-3 rounded-md bg-basalt/80 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-limestone backdrop-blur-sm">
+                    <span className="absolute left-3 top-3 rounded-md bg-basalt/80 px-2.5 py-1 font-mono text-[12px] uppercase tracking-[0.14em] text-limestone backdrop-blur-sm">
                       {project.category}
                     </span>
                   </div>
@@ -304,7 +304,7 @@ export default function BasicPage() {
 
                     <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-stone-border pt-4 text-xs">
                       <div>
-                        <dt className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-ink">
+                        <dt className="font-mono text-[12px] uppercase tracking-[0.12em] text-muted-ink">
                           System
                         </dt>
                         <dd className="mt-0.5 font-mono font-medium tabular-nums text-ink">
@@ -312,7 +312,7 @@ export default function BasicPage() {
                         </dd>
                       </div>
                       <div>
-                        <dt className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-ink">
+                        <dt className="font-mono text-[12px] uppercase tracking-[0.12em] text-muted-ink">
                           Storage
                         </dt>
                         <dd className="mt-0.5 font-mono font-medium tabular-nums text-ink">
@@ -320,7 +320,7 @@ export default function BasicPage() {
                         </dd>
                       </div>
                       <div>
-                        <dt className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-ink">
+                        <dt className="font-mono text-[12px] uppercase tracking-[0.12em] text-muted-ink">
                           Est. Savings
                         </dt>
                         <dd className="mt-0.5 font-mono font-medium tabular-nums text-solar-amber-deep">
@@ -328,7 +328,7 @@ export default function BasicPage() {
                         </dd>
                       </div>
                       <div>
-                        <dt className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-ink">
+                        <dt className="font-mono text-[12px] uppercase tracking-[0.12em] text-muted-ink">
                           Offset
                         </dt>
                         <dd className="mt-0.5 font-mono font-medium tabular-nums text-ink">
@@ -347,7 +347,7 @@ export default function BasicPage() {
         <section className="border-b border-stone-border bg-limestone py-16 sm:py-20">
           <div className="mx-auto max-w-6xl px-5 sm:px-8">
             <div className="max-w-xl">
-              <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-solar-amber-deep">
+              <p className="font-mono text-[12px] uppercase tracking-[0.16em] text-solar-amber-deep">
                 How It Works
               </p>
               <h2 className="mt-2 font-serif text-3xl font-normal tracking-[-0.02em] text-ink">
@@ -361,7 +361,7 @@ export default function BasicPage() {
                   key={item.step}
                   className="border-t border-stone-border pt-5"
                 >
-                  <div className="flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.14em]">
+                  <div className="flex items-center justify-between font-mono text-[12px] uppercase tracking-[0.14em]">
                     <span className="text-solar-amber-deep">{item.step}</span>
                     <span className="text-muted-ink">{item.duration}</span>
                   </div>
@@ -381,7 +381,7 @@ export default function BasicPage() {
         <section id="reviews" className="scroll-mt-20 py-20 sm:py-24">
           <div className="mx-auto max-w-6xl px-5 sm:px-8">
             <div className="max-w-2xl">
-              <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-solar-amber-deep">
+              <p className="font-mono text-[12px] uppercase tracking-[0.16em] text-solar-amber-deep">
                 Reviews
               </p>
               <h2 className="mt-2 font-serif text-3xl font-normal tracking-[-0.02em] text-ink sm:text-4xl">
@@ -396,7 +396,7 @@ export default function BasicPage() {
                   className="flex flex-col justify-between rounded-xl border border-stone-border bg-white p-7 transition-colors hover:border-ink/30"
                 >
                   <div>
-                    <span className="inline-block rounded-full border border-stone-border bg-limestone px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.12em] tabular-nums text-solar-amber-deep">
+                    <span className="inline-block rounded-full border border-stone-border bg-limestone px-2.5 py-1 font-mono text-[12px] font-medium uppercase tracking-[0.12em] tabular-nums text-solar-amber-deep">
                       {review.metric}
                     </span>
                     <blockquote className="mt-5 font-serif text-xl font-normal leading-snug text-ink">
@@ -411,7 +411,7 @@ export default function BasicPage() {
                     <p className="mt-0.5 text-xs text-muted-ink">
                       {review.role} · {review.location}
                     </p>
-                    <p className="mt-1 font-mono text-[11px] tabular-nums text-muted-ink/90">
+                    <p className="mt-1 font-mono text-[12px] tabular-nums text-muted-ink/90">
                       {review.system}
                     </p>
                   </figcaption>
@@ -428,7 +428,7 @@ export default function BasicPage() {
         >
           <div className="mx-auto grid max-w-6xl gap-12 px-5 sm:px-8 lg:grid-cols-12 lg:gap-10">
             <div className="lg:col-span-5">
-              <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-solar-amber-deep">
+              <p className="font-mono text-[12px] uppercase tracking-[0.16em] text-solar-amber-deep">
                 Contact
               </p>
               <h2 className="mt-2 font-serif text-3xl font-normal tracking-[-0.02em] text-ink sm:text-4xl">
@@ -482,7 +482,7 @@ export default function BasicPage() {
               </ul>
 
               <div className="mt-8 rounded-xl border border-stone-border bg-limestone/80 p-5">
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-ink">
+                <p className="font-mono text-[12px] uppercase tracking-[0.16em] text-muted-ink">
                   Basic Tier Note
                 </p>
                 <p className="mt-1.5 text-sm leading-relaxed text-ink/85">

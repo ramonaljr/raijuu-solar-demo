@@ -550,7 +550,7 @@ export const INSIGHTS_POSTS: InsightPost[] = [
     body: [
       "Most residential quotes rely on square footage and a single summer electric bill. That shortcut routinely oversizes the rooftop array by 15% while leaving critical evening peak loads completely unprotected once the sun dips below the tree line.",
       "Our engineering process starts with 12 months of interval meter data overlaid on a LiDAR shade model of every south- and west-facing plane. By modeling seasonal HVAC cycles hour by hour, we match panel output directly to your real daytime baseline and feed surplus energy into cobalt-free LFP storage.",
-      "For Central Texas homes spending $260 to $450 monthly, pairing a 9.6 kW to 11.2 kW matte-black array with 15–30 kWh of battery capacity hits the highest ROI sweet spot—cutting bills by over 90% while locking in automatic sub-20 ms blackout protection.",
+      "For Central Texas homes spending $260 to $450 monthly, pairing a 9.6 kW to 11.2 kW matte-black array with 15–30 kWh of battery capacity hits the highest ROI sweet spot, cutting bills by over 90% while locking in automatic sub-20 ms blackout protection.",
     ],
     author: "Elena Ramirez",
     authorAvatar: MEDIA.AVATAR_2,
@@ -590,7 +590,7 @@ export const INSIGHTS_POSTS: InsightPost[] = [
     body: [
       "Utility bills for residential and commercial sites follow fundamentally different math. Homeowners pay primarily for total kilowatt-hours consumed, while commercial buildings are often penalized heavily for the single highest 15-minute demand spike each month.",
       "Pairing flat-roof ballasted arrays with automated battery dispatch flattens those midday cooling spikes before the meter logs them. Across our Austin commercial installations, demand-charge shaving alone accounts for 35% to 42% of first-year operating savings.",
-      "Before signing any agreement, we provide side-by-side cash, financing, and commercial incentive ledgers with zero hidden dealer fees—so owners and CFOs can verify payback assumptions directly with their tax advisor.",
+      "Before signing any agreement, we provide side-by-side cash, financing, and commercial incentive ledgers with zero hidden dealer fees, so owners and CFOs can verify payback assumptions directly with their tax advisor.",
     ],
     author: "Marcus Chen",
     authorAvatar: MEDIA.AVATAR_3,
@@ -1198,13 +1198,13 @@ export function buildSmsPreview(
   return {
     sender: "Solvale Solar · Info Line (Simulated)",
     timing: "Sent in 5 minutes",
-    body: `Hi ${firstName}, here's your Solvale snapshot for ${zipLabel}: ${scoring.recommendedSystem} with est. ${savings} savings. No sales calls needed — reply ROOF anytime if you want a custom shade check later.`,
+    body: `Hi ${firstName}, here's your Solvale snapshot for ${zipLabel}: ${scoring.recommendedSystem} with est. ${savings} savings. No sales calls needed. Reply ROOF anytime if you want a custom shade check later.`,
     followUpNote: "Placed into low-pressure educational drip sequence.",
   };
 }
 
 /* -------------------------------------------------------------------------- */
-/* /funnel?view=crm — Interactive GHL CRM Pipeline & Inbox Seed Data          */
+/* /funnel?view=crm — Interactive CRM Pipeline & Inbox Seed Data          */
 /* -------------------------------------------------------------------------- */
 
 export type CrmStageId =
@@ -1302,7 +1302,7 @@ function createSeedLead(config: {
     {
       id: `${config.id}-sys-1`,
       sender: "system",
-      author: "GHL Workflow",
+      author: "CRM",
       text: `Lead captured from ${config.source} · AI scored ${scoring.score}/100 (${scoring.tier}) · Routed to ${scoring.routingQueue}.`,
       timestamp: config.createdLabel,
     },
@@ -1417,7 +1417,7 @@ export const CRM_INITIAL_LEADS: CrmLead[] = [
         id: "veridian-ai-2",
         sender: "ai",
         author: "Maya · Solvale AI",
-        text: "Yes—our commercial team uses wind-tunnel-rated ballasted racking with zero membrane penetrations. I tagged Priya (Commercial AE) to attach a sample Cedar Park spec sheet.",
+        text: "Yes, our commercial team uses wind-tunnel-rated ballasted racking with zero membrane penetrations. I tagged Priya (Commercial AE) to attach a sample Cedar Park spec sheet.",
         timestamp: "10m ago",
       },
     ],

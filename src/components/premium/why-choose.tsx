@@ -49,7 +49,7 @@ export function WhyChoose() {
           className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between"
         >
           <div className="max-w-xl">
-            <div className="inline-flex items-center gap-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-white/75">
+            <div className="inline-flex items-center gap-2.5 font-mono text-[12px] font-medium uppercase tracking-[0.16em] text-white/75">
               <span
                 className="h-2.5 w-2.5 rounded-[2px] bg-mint"
                 aria-hidden="true"
@@ -88,7 +88,7 @@ export function WhyChoose() {
             >
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="max-w-md">
-                <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.15em] text-mint">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[12px] font-medium uppercase tracking-[0.15em] text-mint">
                   <Zap className="h-3.5 w-3.5" aria-hidden="true" />
                   Automatic Islanding
                 </span>
@@ -102,7 +102,7 @@ export function WhyChoose() {
                 </p>
               </div>
               <div className="rounded-xl border border-mint/25 bg-mint/10 px-4 py-3 text-right">
-                <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-white/65">
+                <span className="block font-mono text-[12px] uppercase tracking-[0.14em] text-white/65">
                   Cutover
                 </span>
                 <span className="font-mono text-3xl font-semibold tracking-[-0.03em] text-mint tabular-nums">
@@ -113,7 +113,7 @@ export function WhyChoose() {
 
             {/* Bespoke Inline SVG Grid-to-Battery Waveform */}
             <div className="mt-8 rounded-xl border border-white/10 bg-obsidian p-4 sm:p-5">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.12em]">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 font-mono text-[12px] uppercase tracking-[0.12em]">
                 <span className="text-white/50">Utility Grid Drop</span>
                 <span className="text-mint">&lt; 20 ms Solid-State Cutover</span>
                 <span className="text-white/80">Continuous Home Power</span>
@@ -197,7 +197,7 @@ export function WhyChoose() {
               className="flex h-full flex-col justify-between rounded-2xl border border-white/15 bg-forest p-7 text-white transition-colors hover:border-mint/50 sm:p-9"
             >
             <div>
-              <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.15em] text-mint">
+              <span className="font-mono text-[12px] font-medium uppercase tracking-[0.15em] text-mint">
                 In-House NABCEP Crews
               </span>
               <h3 className="mt-3 text-2xl font-semibold tracking-[-0.025em] text-white">
@@ -213,7 +213,7 @@ export function WhyChoose() {
 
             <div className="mt-8 space-y-3">
               <div className="rounded-xl border border-white/15 bg-obsidian/45 p-4">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-mint">
+                <span className="font-mono text-[12px] font-semibold uppercase tracking-[0.14em] text-mint">
                   Day 01 · On-Site
                 </span>
                 <p className="mt-1 text-sm font-medium text-white">
@@ -224,7 +224,7 @@ export function WhyChoose() {
                 </p>
               </div>
               <div className="rounded-xl border border-white/15 bg-obsidian/45 p-4">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-mint">
+                <span className="font-mono text-[12px] font-semibold uppercase tracking-[0.14em] text-mint">
                   Day 02 · Handover
                 </span>
                 <p className="mt-1 text-sm font-medium text-white">
@@ -254,7 +254,7 @@ export function WhyChoose() {
               className="flex h-full flex-col justify-between rounded-2xl bg-white p-7 text-obsidian sm:p-9"
             >
             <div>
-              <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.15em] text-mint-deep">
+              <span className="font-mono text-[12px] font-medium uppercase tracking-[0.15em] text-mint-deep">
                 Direct Pricing
               </span>
               <h3 className="mt-3 text-2xl font-semibold tracking-[-0.025em] text-obsidian">
@@ -323,7 +323,7 @@ export function WhyChoose() {
             >
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.15em] text-mint-deep">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[12px] font-medium uppercase tracking-[0.15em] text-mint-deep">
                   <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                   Single-Point Accountability
                 </span>
@@ -331,7 +331,7 @@ export function WhyChoose() {
                   25-year bumper-to-bumper coverage
                 </h3>
               </div>
-              <span className="rounded-full bg-obsidian px-3.5 py-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-mint">
+              <span className="rounded-full bg-obsidian px-3.5 py-1.5 font-mono text-[12px] font-medium uppercase tracking-[0.12em] text-mint">
                 Transferable to New Owner
               </span>
             </div>

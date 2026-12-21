@@ -39,7 +39,7 @@
   /* Typography */
   --font-sans: var(--font-sans), "Onest", system-ui, -apple-system, sans-serif;
   --font-serif: var(--font-sans), "Onest", system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
+  --font-mono: var(--font-sans), system-ui, sans-serif;
 }
 
 @layer base {
@@ -106,5 +106,75 @@
   *::before,
   *::after {
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* The CRM has its own headings, so the funnel intro steps aside */
+body:has([data-crm]) [data-hide-in-crm] {
+  display: none;
+}
+
+/* Page intro and outro. The section motion lives in components/page-motion.tsx */
+@media (prefers-reduced-motion: no-preference) {
+  main {
+    animation: page-in 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  html[data-leaving] main,
+  html[data-leaving] footer {
+    opacity: 0;
+    translate: 0 -14px;
+    transition:
+      opacity 0.24s ease-in,
+      translate 0.24s ease-in;
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+  }
+}
+
+.crm-panel {
+  opacity: 0;
+  translate: 60px 0;
+  transition:
+    opacity 0.3s ease,
+    translate 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    overlay 0.35s allow-discrete,
+    display 0.35s allow-discrete;
+}
+
+.crm-panel::backdrop {
+  opacity: 0;
+  transition:
+    opacity 0.3s ease,
+    overlay 0.35s allow-discrete,
+    display 0.35s allow-discrete;
+}
+
+.crm-panel[open],
+.crm-panel[open]::backdrop {
+  opacity: 1;
+  translate: 0 0;
+}
+
+@starting-style {
+  .crm-panel[open] {
+    opacity: 0;
+    translate: 60px 0;
+  }
+
+  .crm-panel[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crm-panel,
+  .crm-panel::backdrop {
+    transition: none;
   }
 }
