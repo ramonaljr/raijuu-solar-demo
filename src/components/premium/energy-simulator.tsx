@@ -110,9 +110,15 @@ function pulseDurationSec(kwAbs: number): number {
 }
 
 export function EnergySimulator() {
-  const prefersReducedMotion = useReducedMotion() ?? false;
+  const rawReducedMotion = useReducedMotion() ?? false;
+  const [mounted, setMounted] = useState(false);
+  const prefersReducedMotion = mounted && rawReducedMotion;
   const [hour, setHour] = useState<number>(13);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const point = useMemo(() => interpolateEnergy(hour), [hour]);
 
@@ -164,35 +170,35 @@ export function EnergySimulator() {
   const gridImporting = point.gridKw < -0.1;
 
   const phaseMeta: Record<EnergyPhase, { label: string; dot: string }> = {
-    dawn: { label: "Dawn", dot: "bg-amber-400" },
-    day: { label: "Daylight", dot: "bg-solar-amber" },
-    dusk: { label: "Dusk Peak", dot: "bg-orange-400" },
+    dawn: { label: "Dawn", dot: "bg-emerald-300" },
+    day: { label: "Daylight", dot: "bg-mint" },
+    dusk: { label: "Dusk Peak", dot: "bg-mint-hover" },
     night: { label: "Night Reserve", dot: "bg-sky-300" },
   };
 
-  // Surface color palette transitioning smoothly with time of day
+  // Surface color palette transitioning smoothly with time of day (Solvance theme)
   const surfaceClass = isLightMode
-    ? "bg-limestone text-ink border-stone-border"
+    ? "bg-canvas text-ink border-line"
     : point.phase === "dusk" || point.phase === "dawn"
-      ? "bg-[#1a1816] text-limestone border-[#2d2722]"
-      : "bg-basalt text-limestone border-basalt-border";
+      ? "bg-forest text-white border-forest-border"
+      : "bg-obsidian text-white border-obsidian-border";
 
   const panelClass = isLightMode
-    ? "bg-warm-stone/80 border-stone-border"
-    : "bg-basalt-elevated/90 border-basalt-border";
+    ? "bg-white border-line shadow-[0_12px_36px_-24px_rgba(0,0,0,0.12)]"
+    : "bg-obsidian-elevated/90 border-white/12";
 
   const mutedText = isLightMode ? "text-muted-ink" : "text-muted-inverse";
-  const subtleTrack = isLightMode ? "rgba(22,27,31,0.12)" : "rgba(246,244,239,0.14)";
-  const nodeFill = isLightMode ? "#FFFFFF" : "#161B20";
-  const nodeStroke = isLightMode ? "rgba(22,27,31,0.14)" : "rgba(246,244,239,0.15)";
-  const nodeTitle = isLightMode ? "#161B1F" : "#F6F4EF";
-  const nodeSub = isLightMode ? "#5A646B" : "#A6B0B8";
+  const subtleTrack = isLightMode ? "rgba(5,5,5,0.12)" : "rgba(255,255,255,0.14)";
+  const nodeFill = isLightMode ? "#FFFFFF" : "#151515";
+  const nodeStroke = isLightMode ? "rgba(5,5,5,0.14)" : "rgba(255,255,255,0.15)";
+  const nodeTitle = isLightMode ? "#050505" : "#FFFFFF";
+  const nodeSub = isLightMode ? "#525B56" : "#A7B5AE";
 
   const activeAmbientGradient = isLightMode
-    ? "radial-gradient(58% 48% at 50% 8%, rgba(232,155,45,0.20) 0%, rgba(246,244,239,0) 74%)"
+    ? "radial-gradient(58% 48% at 50% 8%, rgba(1,240,145,0.12) 0%, rgba(251,251,251,0) 74%)"
     : point.phase === "dusk" || point.phase === "dawn"
-      ? "radial-gradient(62% 52% at 50% 10%, rgba(232,126,45,0.24) 0%, rgba(26,24,22,0) 74%)"
-      : "radial-gradient(58% 50% at 50% 12%, rgba(232,155,45,0.14) 0%, rgba(18,22,25,0) 74%)";
+      ? "radial-gradient(62% 52% at 50% 10%, rgba(1,240,145,0.18) 0%, rgba(20,58,43,0) 74%)"
+      : "radial-gradient(58% 50% at 50% 12%, rgba(1,240,145,0.12) 0%, rgba(5,5,5,0) 74%)";
 
   const handleSparkClick = (event: React.MouseEvent<SVGSVGElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -240,11 +246,11 @@ export function EnergySimulator() {
           width: 22px;
           height: 22px;
           border-radius: 9999px;
-          background: #E89B2D;
-          border: 3px solid #121619;
+          background: #01F091;
+          border: 3px solid #050505;
           margin-top: -9px;
           cursor: grab;
-          box-shadow: 0 0 0 4px rgba(232, 155, 45, 0.24), 0 6px 18px rgba(0, 0, 0, 0.35);
+          box-shadow: 0 0 0 4px rgba(1, 240, 145, 0.24), 0 6px 18px rgba(0, 0, 0, 0.35);
           transition: transform 150ms ease;
         }
         .solvale-slider::-webkit-slider-thumb:active {
@@ -255,10 +261,10 @@ export function EnergySimulator() {
           width: 22px;
           height: 22px;
           border-radius: 9999px;
-          background: #E89B2D;
-          border: 3px solid #121619;
+          background: #01F091;
+          border: 3px solid #050505;
           cursor: grab;
-          box-shadow: 0 0 0 4px rgba(232, 155, 45, 0.24);
+          box-shadow: 0 0 0 4px rgba(1, 240, 145, 0.24);
         }
       `}</style>
 
@@ -272,18 +278,20 @@ export function EnergySimulator() {
           className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between"
         >
           <div className="max-w-2xl">
-            <div className="mb-4 inline-flex items-center gap-3">
-              <span className="h-px w-8 bg-solar-amber" aria-hidden="true" />
-              <span className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-solar-amber">
+            <div className="mb-4 inline-flex items-center gap-2.5">
+              <span className="h-2.5 w-2.5 rounded-[2px] bg-mint" aria-hidden="true" />
+              <span className={`font-mono text-[11px] font-medium uppercase tracking-[0.16em] ${isLightMode ? "text-ink/75" : "text-white/75"}`}>
                 24-Hour Energy Flow
               </span>
             </div>
             <h2
               id="energy-flow-heading"
-              className="font-serif text-[clamp(2.4rem,4.6vw,3.9rem)] font-normal leading-[1.02] tracking-[-0.025em]"
+              className="text-[clamp(2.2rem,4.2vw,3.45rem)] font-semibold leading-[1.06] tracking-[-0.035em]"
             >
               Watch daylight become{" "}
-              <em className="italic text-solar-amber">round-the-clock</em>{" "}
+              <span className={isLightMode ? "text-mint-deep" : "text-mint"}>
+                round-the-clock
+              </span>{" "}
               independence.
             </h2>
           </div>
@@ -351,8 +359,8 @@ export function EnergySimulator() {
                     </feMerge>
                   </filter>
                   <radialGradient id="hub-glow" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stopColor="#E89B2D" stopOpacity={isLightMode ? "0.24" : "0.35"} />
-                    <stop offset="100%" stopColor="#E89B2D" stopOpacity="0" />
+                    <stop offset="0%" stopColor="#01F091" stopOpacity={isLightMode ? "0.24" : "0.35"} />
+                    <stop offset="100%" stopColor="#01F091" stopOpacity="0" />
                   </radialGradient>
                 </defs>
 
@@ -383,7 +391,7 @@ export function EnergySimulator() {
                 {solarActive && (
                   <path
                     d="M 320 96 L 320 170"
-                    stroke="#E89B2D"
+                    stroke="#01F091"
                     strokeWidth="3.2"
                     strokeLinecap="round"
                     strokeDasharray="10 22"
@@ -421,7 +429,7 @@ export function EnergySimulator() {
                 {(batteryCharging || batteryDischarging) && (
                   <path
                     d="M 320 250 L 320 324"
-                    stroke={batteryCharging ? "#E89B2D" : "#F3C47A"}
+                    stroke={batteryCharging ? "#01F091" : "#5EF8B8"}
                     strokeWidth="3.2"
                     strokeLinecap="round"
                     strokeDasharray="10 22"
@@ -466,14 +474,14 @@ export function EnergySimulator() {
                     width="84"
                     height="84"
                     rx="20"
-                    fill={isLightMode ? "#121619" : "#F6F4EF"}
-                    stroke="#E89B2D"
+                    fill={isLightMode ? "#050505" : "#FFFFFF"}
+                    stroke="#01F091"
                     strokeWidth={solarActive || batteryDischarging ? "2" : "1"}
                   />
                   <text
                     y="-5"
                     textAnchor="middle"
-                    fill={isLightMode ? "#F6F4EF" : "#121619"}
+                    fill={isLightMode ? "#FFFFFF" : "#050505"}
                     style={{
                       fontFamily: "var(--font-sans)",
                       fontSize: "11px",
@@ -486,7 +494,7 @@ export function EnergySimulator() {
                   <text
                     y="12"
                     textAnchor="middle"
-                    fill={isLightMode ? "#F3C47A" : "#C97D16"}
+                    fill={isLightMode ? "#01F091" : "#008751"}
                     style={{
                       fontFamily: "var(--font-mono)",
                       fontSize: "9.5px",
@@ -506,7 +514,7 @@ export function EnergySimulator() {
                     height="76"
                     rx="16"
                     fill={nodeFill}
-                    stroke={solarActive ? "#E89B2D" : nodeStroke}
+                    stroke={solarActive ? "#01F091" : nodeStroke}
                     strokeWidth={solarActive ? "1.6" : "1"}
                   />
                   <text
@@ -524,7 +532,7 @@ export function EnergySimulator() {
                   <text
                     y="16"
                     textAnchor="middle"
-                    fill={solarActive ? "#E89B2D" : nodeTitle}
+                    fill={solarActive ? (isLightMode ? "#008751" : "#01F091") : nodeTitle}
                     style={{
                       fontFamily: "var(--font-mono)",
                       fontSize: "21px",
@@ -584,7 +592,7 @@ export function EnergySimulator() {
                     height="80"
                     rx="16"
                     fill={nodeFill}
-                    stroke={batteryCharging || batteryDischarging ? "#E89B2D" : nodeStroke}
+                    stroke={batteryCharging || batteryDischarging ? "#01F091" : nodeStroke}
                     strokeWidth={batteryCharging || batteryDischarging ? "1.6" : "1"}
                   />
                   <text
@@ -617,7 +625,7 @@ export function EnergySimulator() {
                         batteryCharging
                           ? "#10B981"
                           : batteryDischarging
-                            ? "#E89B2D"
+                            ? "#01F091"
                             : nodeSub
                       }
                       style={{ fontSize: "12px", fontWeight: 500 }}
@@ -644,7 +652,7 @@ export function EnergySimulator() {
                     width={(136 * point.batteryPct) / 100}
                     height="5"
                     rx="2.5"
-                    fill="#E89B2D"
+                    fill="#01F091"
                   />
                 </g>
 
@@ -768,22 +776,22 @@ export function EnergySimulator() {
                 >
                   <defs>
                     <linearGradient id="solar-spark-fill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#E89B2D" stopOpacity="0.34" />
-                      <stop offset="100%" stopColor="#E89B2D" stopOpacity="0.0" />
+                      <stop offset="0%" stopColor="#01F091" stopOpacity="0.34" />
+                      <stop offset="100%" stopColor="#01F091" stopOpacity="0.0" />
                     </linearGradient>
                   </defs>
                   <path d={solarAreaPath} fill="url(#solar-spark-fill)" />
                   <path
                     d={solarSparkPath}
                     fill="none"
-                    stroke="#E89B2D"
+                    stroke="#01F091"
                     strokeWidth="2"
                     strokeLinecap="round"
                   />
                   <path
                     d={homeSparkPath}
                     fill="none"
-                    stroke={isLightMode ? "#161B1F" : "#F6F4EF"}
+                    stroke={isLightMode ? "#050505" : "#FFFFFF"}
                     strokeOpacity="0.55"
                     strokeWidth="1.5"
                     strokeDasharray="3 3"
@@ -793,10 +801,10 @@ export function EnergySimulator() {
                     y1="0"
                     x2={cursorX}
                     y2="74"
-                    stroke="#E89B2D"
+                    stroke="#01F091"
                     strokeWidth="1.5"
                   />
-                  <circle cx={cursorX} cy="6" r="3.5" fill="#E89B2D" />
+                  <circle cx={cursorX} cy="6" r="3.5" fill="#01F091" />
                 </svg>
               </div>
 
@@ -809,7 +817,7 @@ export function EnergySimulator() {
                   <div
                     className="pointer-events-none absolute inset-x-0 h-1 rounded-full"
                     style={{
-                      background: `linear-gradient(90deg, #E89B2D ${(hour / 23) * 100}%, ${subtleTrack} ${(hour / 23) * 100}%)`,
+                      background: `linear-gradient(90deg, #01F091 ${(hour / 23) * 100}%, ${subtleTrack} ${(hour / 23) * 100}%)`,
                     }}
                   />
                   <input

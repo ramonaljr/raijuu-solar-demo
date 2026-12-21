@@ -105,11 +105,11 @@ export function SavingsCalculator() {
           width: 24px;
           height: 24px;
           border-radius: 9999px;
-          background: #E89B2D;
-          border: 3px solid #121619;
+          background: #01F091;
+          border: 3px solid #050505;
           margin-top: -9px;
           cursor: grab;
-          box-shadow: 0 0 0 4px rgba(232, 155, 45, 0.22), 0 6px 18px rgba(18, 22, 25, 0.28);
+          box-shadow: 0 0 0 4px rgba(1, 240, 145, 0.22), 0 6px 18px rgba(5, 5, 5, 0.28);
           transition: transform 150ms ease;
         }
         .solvale-calc-slider::-webkit-slider-thumb:active {
@@ -120,10 +120,10 @@ export function SavingsCalculator() {
           width: 24px;
           height: 24px;
           border-radius: 9999px;
-          background: #E89B2D;
-          border: 3px solid #121619;
+          background: #01F091;
+          border: 3px solid #050505;
           cursor: grab;
-          box-shadow: 0 0 0 4px rgba(232, 155, 45, 0.22);
+          box-shadow: 0 0 0 4px rgba(1, 240, 145, 0.22);
         }
       `}</style>
       <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
@@ -135,19 +135,18 @@ export function SavingsCalculator() {
           transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
           className="max-w-2xl"
         >
-          <div className="mb-4 inline-flex items-center gap-3">
-            <span className="h-px w-8 bg-solar-amber-deep" aria-hidden="true" />
-            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-solar-amber-deep">
+          <div className="mb-4 inline-flex items-center gap-2.5">
+            <span className="h-2.5 w-2.5 rounded-[2px] bg-mint" aria-hidden="true" />
+            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-ink/75">
               Savings &amp; Payback Calculator
             </span>
           </div>
           <h2
             id="savings-heading"
-            className="font-serif text-[clamp(2.4rem,4.6vw,3.9rem)] font-normal leading-[1.02] tracking-[-0.025em] text-basalt"
+            className="text-[clamp(2.2rem,4.2vw,3.45rem)] font-semibold leading-[1.06] tracking-[-0.035em] text-ink"
           >
             Run the numbers on your{" "}
-            <em className="italic text-solar-amber-deep">actual</em> utility
-            bill.
+            <span className="text-mint-deep">actual</span> utility bill.
           </h2>
           <p className="mt-4 text-[16px] leading-relaxed text-muted-ink">
             Model rooftop sizing, storage capacity, 30% federal tax credit, and
@@ -187,7 +186,7 @@ export function SavingsCalculator() {
                   <div
                     className="pointer-events-none absolute inset-x-0 h-1.5 rounded-full"
                     style={{
-                      background: `linear-gradient(90deg, #E89B2D ${sliderPct}%, rgba(22,27,31,0.12) ${sliderPct}%)`,
+                      background: `linear-gradient(90deg, #01F091 ${sliderPct}%, rgba(5,5,5,0.12) ${sliderPct}%)`,
                     }}
                   />
                   <input
@@ -359,14 +358,14 @@ export function SavingsCalculator() {
             </p>
           </div>
 
-          {/* Right Live Output Panel (Basalt architectural contrast) */}
-          <div className="relative flex flex-col justify-between bg-basalt p-6 text-limestone sm:p-9 lg:col-span-7">
+          {/* Right Live Output Panel (Solvance Forest/Obsidian contrast) */}
+          <div className="relative flex flex-col justify-between bg-forest p-6 text-white sm:p-9 lg:col-span-7">
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0"
               style={{
                 background:
-                  "radial-gradient(65% 55% at 88% 0%, rgba(232,155,45,0.22) 0%, rgba(18,22,25,0) 70%)",
+                  "radial-gradient(65% 55% at 88% 0%, rgba(1,240,145,0.18) 0%, rgba(20,58,43,0) 70%)",
               }}
             />
 
@@ -377,7 +376,7 @@ export function SavingsCalculator() {
                   <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-solar-amber-soft">
                     Estimated Annual Savings
                   </span>
-                  <div className="mt-2 font-serif text-[clamp(3.2rem,6vw,4.75rem)] leading-none tracking-[-0.03em] text-limestone tabular-nums">
+                  <div className="mt-2 font-sans text-[clamp(3.1rem,5.8vw,4.6rem)] font-semibold leading-none tracking-[-0.04em] text-white tabular-nums">
                     <SpringNumber
                       value={estimate.estimatedAnnualSavingsUsd}
                       format={formatUsd}
@@ -519,13 +518,15 @@ export function SavingsCalculator() {
 
               <Link
                 href={`/funnel?bill=${monthlyBill}&type=${propertyType}&shade=${roofShade}&battery=${includeBattery ? "1" : "0"}`}
-                className="group inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-solar-amber px-6 py-3.5 text-sm font-semibold tracking-[-0.01em] text-basalt transition-all hover:bg-solar-amber-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-solar-amber focus-visible:ring-offset-2 focus-visible:ring-offset-basalt"
+                className="group inline-flex shrink-0 items-center justify-center gap-3 rounded-[4px] bg-mint py-2 pl-5 pr-2 text-[12px] font-semibold uppercase tracking-[0.05em] text-obsidian transition-colors hover:bg-mint-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint focus-visible:ring-offset-2 focus-visible:ring-offset-forest"
               >
-                Lock in this estimate
-                <ArrowRight
-                  className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
-                  aria-hidden="true"
-                />
+                <span>Lock in this estimate</span>
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-[3px] bg-white text-obsidian">
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
+                </span>
               </Link>
             </div>
           </div>

@@ -1,92 +1,124 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "motion/react";
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+  useScroll,
+  useTransform,
+} from "motion/react";
 import { ArrowRight, Plus } from "lucide-react";
-import { FAQS, MEDIA, PROCESS_STEPS, REVIEWS } from "@/lib/solvale-data";
+import { FAQS, INSIGHTS_POSTS, REVIEWS } from "@/lib/solvale-data";
+
+const EASE = [0.22, 1, 0.36, 1] as const;
 
 export function ProcessFaq() {
+  const rawReducedMotion = useReducedMotion() ?? false;
+  const [mounted, setMounted] = useState(false);
+  const prefersReducedMotion = mounted && rawReducedMotion;
   const [openFaqId, setOpenFaqId] = useState<string | null>(FAQS[0].id);
+  const ctaRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const { scrollYProgress } = useScroll({
+    target: ctaRef,
+    offset: ["start end", "end start"],
+  });
+  const glowY = useTransform(scrollYProgress, [0, 1], [-24, 24]);
 
   return (
     <>
-      {/* 1. Architectural Process Timeline (Dark Basalt Rhythm Shift) */}
+      {/* 1. Insights & Updates (Solvance Editorial 3-Col Cards) */}
       <section
-        id="how-it-works"
-        aria-labelledby="process-heading"
-        className="relative overflow-hidden bg-basalt py-20 text-limestone sm:py-28"
+        id="insights"
+        aria-labelledby="insights-heading"
+        className="border-t border-line bg-surface/60 py-20 text-ink sm:py-28"
       >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              "radial-gradient(50% 45% at 15% 0%, rgba(232,155,45,0.12) 0%, rgba(18,22,25,0) 70%)",
-          }}
-        />
-        <div className="relative mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
+        <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
           <motion.div
-            initial={{ opacity: 0, y: 18 }}
+            initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.14 }}
-            transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-            className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between"
+            transition={{ duration: 0.6, ease: EASE }}
+            className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
           >
-            <div className="max-w-xl">
-              <div className="mb-4 inline-flex items-center gap-3">
-                <span className="h-px w-8 bg-solar-amber" aria-hidden="true" />
-                <span className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-solar-amber-soft">
-                  How It Works
-                </span>
+            <div>
+              <div className="inline-flex items-center gap-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-ink/75">
+                <span
+                  className="h-2.5 w-2.5 rounded-[2px] bg-mint"
+                  aria-hidden="true"
+                />
+                Insights
               </div>
               <h2
-                id="process-heading"
-                className="font-serif text-[clamp(2.35rem,4.4vw,3.75rem)] font-normal leading-[1.03] tracking-[-0.025em]"
+                id="insights-heading"
+                className="mt-3 text-[clamp(2.1rem,3.8vw,3.1rem)] font-semibold leading-[1.06] tracking-[-0.03em] text-ink"
               >
-                From roof scan to live{" "}
-                <em className="italic text-solar-amber-soft">reserve power</em>{" "}
-                in four steps.
+                Insights &amp; updates
               </h2>
             </div>
-            <p className="max-w-sm text-sm leading-relaxed text-muted-inverse">
-              In-house engineering, structural permits, and white-glove
-              installation with zero subcontractor hand-offs.
-            </p>
+            <Link
+              href="/funnel"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink transition-colors hover:text-mint-deep"
+            >
+              Get a custom roof brief
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
           </motion.div>
 
-          <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {PROCESS_STEPS.map((item, idx) => (
+          <div className="mt-12 grid gap-6 md:grid-cols-3">
+            {INSIGHTS_POSTS.map((post, idx) => (
               <motion.article
-                key={item.step}
+                key={post.id}
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.12 }}
-                transition={{
-                  duration: 0.6,
-                  delay: idx * 0.08,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-                className="flex flex-col justify-between rounded-2xl border border-basalt-border bg-basalt-elevated/80 p-6"
+                transition={{ duration: 0.55, delay: idx * 0.07, ease: EASE }}
+                className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-white transition-shadow duration-300 hover:shadow-[0_20px_48px_-26px_rgba(0,0,0,0.2)]"
               >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-2xl font-medium text-solar-amber tabular-nums">
-                      {item.step}
-                    </span>
-                    <span className="rounded-full border border-white/12 bg-white/[0.04] px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-limestone/75">
-                      {item.duration}
-                    </span>
-                  </div>
-                  <h3 className="mt-6 text-[17px] font-semibold tracking-[-0.015em] text-limestone">
-                    {item.title}
-                  </h3>
-                  <p className="mt-2.5 text-sm leading-relaxed text-muted-inverse">
-                    {item.description}
-                  </p>
+                <div className="aspect-[16/10] overflow-hidden bg-obsidian">
+                  <img
+                    src={post.image}
+                    alt={post.imageAlt}
+                    className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.05]"
+                  />
                 </div>
-                <div className="mt-6 border-t border-white/10 pt-4 font-mono text-[10.5px] uppercase tracking-[0.14em] text-solar-amber-soft/90">
-                  {item.deliverable}
+                <div className="flex flex-1 flex-col justify-between p-6">
+                  <div>
+                    <div className="flex items-center gap-3">
+                      <span className="rounded-full bg-obsidian px-3 py-1 text-[11px] font-medium text-white">
+                        {post.category}
+                      </span>
+                      <span className="text-xs text-muted-ink">
+                        {post.readTime}
+                      </span>
+                    </div>
+                    <h3 className="mt-4 text-lg font-semibold leading-snug tracking-[-0.02em] text-ink transition-colors group-hover:text-mint-deep">
+                      {post.title}
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-muted-ink">
+                      {post.excerpt}
+                    </p>
+                  </div>
+
+                  <div className="mt-6 flex items-center gap-3 border-t border-line pt-4">
+                    <img
+                      src={post.authorAvatar}
+                      alt={post.author}
+                      className="h-9 w-9 rounded-full object-cover"
+                    />
+                    <div>
+                      <p className="text-xs font-semibold text-ink">
+                        {post.author}
+                      </p>
+                      <p className="text-[11px] text-muted-ink">{post.date}</p>
+                    </div>
+                  </div>
                 </div>
               </motion.article>
             ))}
@@ -94,31 +126,32 @@ export function ProcessFaq() {
         </div>
       </section>
 
-      {/* 2. Homeowner & Commercial Reviews (Warm Limestone) */}
+      {/* 2. Reviews from our clients */}
       <section
+        id="reviews"
         aria-labelledby="reviews-heading"
-        className="bg-warm-stone py-20 text-ink sm:py-28"
+        className="border-t border-line bg-canvas py-20 text-ink sm:py-28"
       >
         <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
           <motion.div
-            initial={{ opacity: 0, y: 18 }}
+            initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.14 }}
-            transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.6, ease: EASE }}
             className="max-w-xl"
           >
-            <div className="mb-4 inline-flex items-center gap-3">
-              <span className="h-px w-8 bg-solar-amber-deep" aria-hidden="true" />
-              <span className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-solar-amber-deep">
-                Owner Outcomes
-              </span>
+            <div className="inline-flex items-center gap-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-ink/75">
+              <span
+                className="h-2.5 w-2.5 rounded-[2px] bg-mint"
+                aria-hidden="true"
+              />
+              Testimonials
             </div>
             <h2
               id="reviews-heading"
-              className="font-serif text-[clamp(2.3rem,4.2vw,3.6rem)] font-normal leading-[1.03] tracking-[-0.025em] text-basalt"
+              className="mt-4 text-[clamp(2.2rem,4vw,3.35rem)] font-semibold leading-[1.06] tracking-[-0.035em] text-ink"
             >
-              Measured in lowered bills and{" "}
-              <em className="italic text-solar-amber-deep">quiet blackouts.</em>
+              Reviews from our clients
             </h2>
           </motion.div>
 
@@ -129,25 +162,21 @@ export function ProcessFaq() {
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.12 }}
-                transition={{
-                  duration: 0.6,
-                  delay: idx * 0.06,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-                className="flex flex-col justify-between rounded-[24px] border border-stone-border bg-limestone p-7 sm:p-8"
+                transition={{ duration: 0.55, delay: idx * 0.06, ease: EASE }}
+                className="flex flex-col justify-between rounded-2xl border border-line bg-white p-7 sm:p-8"
               >
                 <div>
-                  <span className="inline-flex rounded-full bg-solar-amber/15 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-solar-amber-deep tabular-nums">
+                  <span className="inline-flex rounded-full bg-mint/20 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-mint-deep tabular-nums">
                     {review.metric}
                   </span>
-                  <blockquote className="mt-5 font-serif text-[clamp(1.3rem,2vw,1.62rem)] leading-[1.32] tracking-[-0.015em] text-basalt">
+                  <blockquote className="mt-5 text-[18px] font-medium leading-[1.48] tracking-[-0.015em] text-ink sm:text-[20px]">
                     &ldquo;{review.quote}&rdquo;
                   </blockquote>
                 </div>
 
-                <figcaption className="mt-6 flex flex-wrap items-end justify-between gap-3 border-t border-stone-border pt-5">
+                <figcaption className="mt-6 flex flex-wrap items-end justify-between gap-3 border-t border-line pt-5">
                   <div>
-                    <div className="text-sm font-semibold text-basalt">
+                    <div className="text-sm font-semibold text-ink">
                       {review.author}
                     </div>
                     <div className="text-xs text-muted-ink">
@@ -164,33 +193,36 @@ export function ProcessFaq() {
         </div>
       </section>
 
-      {/* 3. Accessible FAQ Accordion (Limestone) */}
+      {/* 3. Accessible FAQ Accordion */}
       <section
         id="faq"
         aria-labelledby="faq-heading"
-        className="border-t border-stone-border bg-limestone py-20 text-ink sm:py-28"
+        className="border-t border-line bg-canvas py-20 text-ink sm:py-24"
       >
         <div className="mx-auto max-w-4xl px-5 sm:px-8">
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.14 }}
-            transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.6, ease: EASE }}
             className="text-center"
           >
-            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-solar-amber-deep">
-              Frequently Asked
-            </span>
+            <div className="inline-flex items-center gap-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-ink/75">
+              <span
+                className="h-2.5 w-2.5 rounded-[2px] bg-mint"
+                aria-hidden="true"
+              />
+              FAQ
+            </div>
             <h2
               id="faq-heading"
-              className="mt-3 font-serif text-[clamp(2.3rem,4.2vw,3.5rem)] font-normal leading-[1.04] tracking-[-0.025em] text-basalt"
+              className="mt-4 text-[clamp(2.2rem,4vw,3.35rem)] font-semibold leading-[1.06] tracking-[-0.035em] text-ink"
             >
-              Clear answers before you{" "}
-              <em className="italic text-solar-amber-deep">book a scan.</em>
+              Frequently asked questions
             </h2>
           </motion.div>
 
-          <div className="mt-12 divide-y divide-stone-border border-y border-stone-border">
+          <div className="mt-12 divide-y divide-line border-y border-line">
             {FAQS.map((faq) => {
               const isOpen = openFaqId === faq.id;
               const panelId = `${faq.id}-panel`;
@@ -205,14 +237,16 @@ export function ProcessFaq() {
                       aria-expanded={isOpen}
                       aria-controls={panelId}
                       onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
-                      className="flex w-full items-center justify-between gap-6 py-5 text-left transition-colors hover:text-solar-amber-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-solar-amber focus-visible:ring-offset-2 sm:py-6"
+                      className="flex w-full items-center justify-between gap-6 py-5 text-left transition-colors hover:text-mint-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint focus-visible:ring-offset-2 sm:py-6"
                     >
-                      <span className="text-[16px] font-semibold tracking-[-0.015em] text-basalt sm:text-[17.5px]">
+                      <span className="text-[16px] font-semibold tracking-[-0.015em] text-ink sm:text-[17.5px]">
                         {faq.question}
                       </span>
                       <span
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-stone-border text-basalt transition-transform duration-300 ${
-                          isOpen ? "rotate-45 border-solar-amber bg-solar-amber text-basalt" : ""
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md border transition-all duration-300 ${
+                          isOpen
+                            ? "rotate-45 border-mint bg-mint text-obsidian"
+                            : "border-line bg-white text-ink"
                         }`}
                         aria-hidden="true"
                       >
@@ -230,7 +264,7 @@ export function ProcessFaq() {
                         initial={{ opacity: 0, height: 0 }}
                         animate={{ opacity: 1, height: "auto" }}
                         exit={{ opacity: 0, height: 0 }}
-                        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                        transition={{ duration: 0.28, ease: EASE }}
                         className="overflow-hidden"
                       >
                         <p className="pb-6 pr-12 text-[15px] leading-relaxed text-muted-ink">
@@ -246,75 +280,67 @@ export function ProcessFaq() {
         </div>
       </section>
 
-      {/* 4. Final Architectural Conversion Band */}
+      {/* 4. Solvance Fluted Dark-Emerald CTA Card */}
       <section
+        ref={ctaRef}
         aria-labelledby="final-cta-heading"
-        className="relative overflow-hidden bg-basalt py-24 text-limestone sm:py-32"
+        className="bg-canvas px-3 pb-12 pt-4 sm:px-5 sm:pb-16"
       >
-        <img
-          src={MEDIA.EVENING_IMAGE}
-          alt="Contemporary limestone house glowing at blue hour under a flush Solvale rooftop array"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-45"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              "linear-gradient(180deg, rgba(18,22,25,0.72) 0%, rgba(18,22,25,0.62) 50%, rgba(18,22,25,0.92) 100%)",
-          }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              "radial-gradient(50% 50% at 50% 50%, rgba(232,155,45,0.16) 0%, rgba(18,22,25,0) 70%)",
-          }}
-        />
+        <div className="fluted-emerald-cta relative mx-auto max-w-7xl overflow-hidden rounded-2xl px-6 py-20 text-white sm:px-12 sm:py-24">
+          <motion.div
+            aria-hidden="true"
+            style={prefersReducedMotion ? undefined : { y: glowY }}
+            className="pointer-events-none absolute -right-20 -top-20 h-96 w-96 rounded-full bg-mint/15 blur-3xl"
+          />
 
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-          className="relative mx-auto max-w-3xl px-5 text-center sm:px-8"
-        >
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-basalt/55 px-4 py-1.5 font-mono text-[10.5px] uppercase tracking-[0.18em] text-solar-amber-soft backdrop-blur-md">
-            60-Second Qualification Demo
-          </span>
-          <h2
-            id="final-cta-heading"
-            className="mt-6 font-serif text-[clamp(2.6rem,5.4vw,4.6rem)] font-normal leading-[1.0] tracking-[-0.025em]"
-          >
-            Own your power{" "}
-            <em className="italic text-solar-amber-soft">before the next</em>{" "}
-            rate hike.
-          </h2>
-          <p className="mx-auto mt-5 max-w-xl text-[16px] leading-relaxed text-limestone/80">
-            Step through the live ad-to-booking funnel to see instant lead
-            scoring, webhook payload generation, and automated SMS dispatch.
-          </p>
+          <div className="relative grid items-center gap-10 lg:grid-cols-12">
+            <div className="lg:col-span-6">
+              <h2
+                id="final-cta-heading"
+                className="text-[clamp(2.4rem,4.6vw,3.9rem)] font-semibold leading-[1.03] tracking-[-0.035em] text-white"
+              >
+                Ready to go solar?
+                <br />
+                Let&apos;s make it happen.
+              </h2>
+            </div>
 
-          <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
-            <Link
-              href="/funnel"
-              className="group inline-flex items-center gap-2 rounded-full bg-solar-amber px-7 py-4 text-sm font-semibold tracking-[-0.01em] text-basalt shadow-[0_18px_44px_-14px_rgba(232,155,45,0.65)] transition-all hover:bg-solar-amber-soft"
-            >
-              Start your solar estimate
-              <ArrowRight
-                className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
-                aria-hidden="true"
-              />
-            </Link>
-            <Link
-              href="/basic"
-              className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-basalt/45 px-7 py-4 text-sm font-medium text-limestone backdrop-blur-md transition-colors hover:border-white/50 hover:bg-white/10"
-            >
-              Compare basic website
-            </Link>
+            <div className="lg:col-span-6 lg:pl-8">
+              <p className="max-w-md text-[16px] leading-[1.6] text-white/80">
+                Run your numbers through our 60-second solar qualifier and watch
+                instant AI lead scoring, webhook routing, and SMS follow-up fire
+                live.
+              </p>
+
+              <div className="mt-7 flex flex-wrap items-center gap-3">
+                <motion.div
+                  whileHover={prefersReducedMotion ? undefined : { y: -2 }}
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
+                >
+                  <Link
+                    href="/funnel"
+                    className="group inline-flex items-center gap-3 rounded-[4px] bg-mint py-2 pl-5 pr-2 text-[12px] font-semibold uppercase tracking-[0.05em] text-obsidian transition-colors hover:bg-mint-hover"
+                  >
+                    <span>Start a project</span>
+                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-[3px] bg-white text-obsidian">
+                      <ArrowRight
+                        className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </Link>
+                </motion.div>
+
+                <Link
+                  href="/basic"
+                  className="inline-flex h-12 items-center rounded-[4px] bg-white px-6 text-[12px] font-semibold uppercase tracking-[0.05em] text-obsidian transition-colors hover:bg-surface"
+                >
+                  Compare basic site
+                </Link>
+              </div>
+            </div>
           </div>
-        </motion.div>
+        </div>
       </section>
     </>
   );

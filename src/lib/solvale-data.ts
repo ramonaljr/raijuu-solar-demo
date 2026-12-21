@@ -33,6 +33,19 @@ export const MEDIA = {
   BATTERY_IMAGE: `${BASE_PATH}/media/battery-unit.jpg`,
   COMMERCIAL_IMAGE: `${BASE_PATH}/media/commercial-array.jpg`,
   EVENING_IMAGE: `${BASE_PATH}/media/evening-home.jpg`,
+  STOCK_AERIAL_VIDEO: `${BASE_PATH}/media/stock-solar-aerial.mp4`,
+  STOCK_AERIAL_POSTER: `${BASE_PATH}/media/stock-aerial-poster.jpg`,
+  STOCK_PANELS_VIDEO: `${BASE_PATH}/media/stock-solar-panels.mp4`,
+  STOCK_PANELS_POSTER: `${BASE_PATH}/media/stock-panels-poster.jpg`,
+  INSTALLER_ROOF: `${BASE_PATH}/media/stock-installer-roof.jpg`,
+  ROOF_ROWS: `${BASE_PATH}/media/stock-roof-rows.jpg`,
+  COMMERCIAL_GLASS: `${BASE_PATH}/media/stock-commercial-glass.jpg`,
+  MODERN_SOLAR_HOME: `${BASE_PATH}/media/stock-modern-solar-home.jpg`,
+  EV_HOME: `${BASE_PATH}/media/stock-ev-home.jpg`,
+  EV_CABLE: `${BASE_PATH}/media/stock-ev-cable.jpg`,
+  AVATAR_1: `${BASE_PATH}/media/avatar-1.jpg`,
+  AVATAR_2: `${BASE_PATH}/media/avatar-2.jpg`,
+  AVATAR_3: `${BASE_PATH}/media/avatar-3.jpg`,
 } as const;
 
 export type MediaAssetPath = (typeof MEDIA)[keyof typeof MEDIA];
@@ -241,7 +254,10 @@ export interface InstallationCase {
   completedYear: number;
   image: MediaAssetPath;
   imageAlt: string;
+  gallery: { src: MediaAssetPath; alt: string }[];
+  tags: string[];
   systemSize: string;
+  panelCount: string;
   storage: string;
   annualSavings: string;
   offset: string;
@@ -258,12 +274,19 @@ export const INSTALLATIONS: InstallationCase[] = [
     completedYear: 2026,
     image: MEDIA.HERO_POSTER,
     imageAlt: "Modern limestone residence with flush matte-black roof solar array in warm afternoon light",
+    gallery: [
+      { src: MEDIA.HERO_POSTER, alt: "Modern limestone residence fitted with flush matte-black solar array" },
+      { src: MEDIA.INSTALLER_ROOF, alt: "Technician mounting matte-black solar panel on pitched roof" },
+      { src: MEDIA.BATTERY_IMAGE, alt: "Wall-mounted basalt home battery storage stack" },
+    ],
+    tags: ["Solar panels", "Battery storage", "EV Charger"],
     systemSize: "11.2 kW",
+    panelCount: "28 Panels",
     storage: "30 kWh LFP",
     annualSavings: "$4,180 / yr",
     offset: "94% offset",
     summary:
-      "Flush low-profile framing concealed beneath the limestone fascia to preserve clean desert-modern rooflines while backing up dual HVAC zones and two EV chargers.",
+      "Flush low-profile framing concealed beneath the fascia to preserve clean rooflines while backing up dual HVAC zones and two EV chargers.",
     highlights: [
       "28 × 400W all-black N-type panels",
       "Twin basalt wall-mounted storage units",
@@ -278,12 +301,19 @@ export const INSTALLATIONS: InstallationCase[] = [
     completedYear: 2025,
     image: MEDIA.COMMERCIAL_IMAGE,
     imageAlt: "Aerial architectural view of commercial rooftop lined with geometric rows of matte-black solar panels",
+    gallery: [
+      { src: MEDIA.COMMERCIAL_IMAGE, alt: "Aerial view of commercial flat-roof solar array" },
+      { src: MEDIA.ROOF_ROWS, alt: "Rows of high-efficiency commercial solar modules" },
+      { src: MEDIA.COMMERCIAL_GLASS, alt: "Contemporary glass-fronted commercial building powered by solar" },
+    ],
+    tags: ["Commercial array", "Peak shaving", "Monitoring"],
     systemSize: "184 kW",
-    storage: "120 kWh Peak-Shave",
+    panelCount: "460 Panels",
+    storage: "120 kWh LFP",
     annualSavings: "$48,600 / yr",
     offset: "86% offset",
     summary:
-      "Ballasted zero-penetration array spanning a flat-membrane architectural studio and fulfillment wing, reducing summer demand charges by 41% in year one.",
+      "Ballasted zero-penetration array spanning a flat-membrane studio and fulfillment wing, reducing summer demand charges by 41% in year one.",
     highlights: [
       "Zero roof penetrations on TPO membrane",
       "Automated peak-demand shaving schedule",
@@ -292,23 +322,236 @@ export const INSTALLATIONS: InstallationCase[] = [
   },
   {
     id: "dripping-springs-pavilion",
-    title: "Pedernales Dusk House",
+    title: "Pedernales Dusk House & EV Canopy",
     category: "residential",
     location: "Dripping Springs, TX",
     completedYear: 2026,
-    image: MEDIA.EVENING_IMAGE,
-    imageAlt: "Contemporary glass and limestone home glowing warmly at blue-hour dusk beneath a subtle roof solar array",
+    image: MEDIA.EV_HOME,
+    imageAlt: "Modern home with wall-mounted EV charger and solar carport canopy",
+    gallery: [
+      { src: MEDIA.EV_HOME, alt: "Residential EV charger under solar canopy" },
+      { src: MEDIA.EVENING_IMAGE, alt: "Limestone residence glowing warmly at twilight" },
+      { src: MEDIA.EV_CABLE, alt: "Electric vehicle charging cable plugged in at home" },
+    ],
+    tags: ["Solar canopy", "Battery storage", "EV Charger"],
     systemSize: "9.6 kW",
+    panelCount: "24 Panels",
     storage: "15 kWh LFP",
     annualSavings: "$3,540 / yr",
     offset: "92% offset",
     summary:
-      "Designed for rural feeder reliability, this off-peak reserve system carried the home smoothly through three storm outages without firing a backup generator.",
+      "Designed for rural feeder reliability, this off-peak reserve system carried the home smoothly through three storm outages while charging a daily EV.",
     highlights: [
       "24 × matte-black frameless modules",
-      "Silent indoor/outdoor rated enclosure",
+      "Integrated Level 2 solar-timed EV charger",
       "Live storm-watch pre-charging",
     ],
+  },
+];
+
+export const PARTNER_LOGOS = [
+  "ENPHASE",
+  "QCELLS",
+  "SPAN",
+  "REC SOLAR",
+  "FRONIUS",
+  "CHARGEPOINT",
+] as const;
+
+export interface SpaceTab {
+  id: string;
+  label: string;
+  headline: string;
+  description: string;
+  statLabel: string;
+  statValue: string;
+  secondaryLabel: string;
+  secondaryValue: string;
+  mediaType: "image" | "video";
+  mediaSrc: MediaAssetPath;
+  posterSrc?: MediaAssetPath;
+  mediaAlt: string;
+}
+
+export const SPACES_TABS: SpaceTab[] = [
+  {
+    id: "homes",
+    label: "Residential",
+    headline: "Built for quiet, bill-free homes.",
+    description:
+      "Flush matte-black arrays paired with silent wall-mounted batteries keep HVAC, lighting, and home offices running cleanly day and night.",
+    statLabel: "Avg. Bill Offset",
+    statValue: "91%",
+    secondaryLabel: "On-Site Install",
+    secondaryValue: "2 Days",
+    mediaType: "video",
+    mediaSrc: MEDIA.STOCK_PANELS_VIDEO,
+    posterSrc: MEDIA.STOCK_PANELS_POSTER,
+    mediaAlt: "Solar technicians installing panels on a sunny array",
+  },
+  {
+    id: "commercial",
+    label: "Commercial",
+    headline: "Shave peak demand charges year-round.",
+    description:
+      "Zero-penetration flat-roof arrays engineered for warehouses, studios, clinics, and office parks seeking predictable 25-year power rates.",
+    statLabel: "Demand Cut",
+    statValue: "41%",
+    secondaryLabel: "Typical Payback",
+    secondaryValue: "6.2 yrs",
+    mediaType: "image",
+    mediaSrc: MEDIA.COMMERCIAL_IMAGE,
+    mediaAlt: "Aerial view of geometric commercial rooftop solar panels",
+  },
+  {
+    id: "ev",
+    label: "EV & Microgrids",
+    headline: "Charge directly from your own roof.",
+    description:
+      "Smart Level 2 chargers sync directly with surplus midday solar generation so your EV fills up with clean electrons before sunset.",
+    statLabel: "Charge Speed",
+    statValue: "11.5 kW",
+    secondaryLabel: "Outage Cutover",
+    secondaryValue: "< 20 ms",
+    mediaType: "image",
+    mediaSrc: MEDIA.EV_HOME,
+    mediaAlt: "Modern home with EV plugged into wall charger under solar canopy",
+  },
+];
+
+export interface SolvanceService {
+  id: string;
+  title: string;
+  description: string;
+  bullets: string[];
+  image: MediaAssetPath;
+  imageAlt: string;
+}
+
+export const SERVICES_SOLVANCE: SolvanceService[] = [
+  {
+    id: "solar-install",
+    title: "Solar system installation",
+    description:
+      "Custom-engineered rooftop and ground-mount arrays designed for maximum yield, clean rooflines, and decades of maintenance-free output.",
+    bullets: [
+      "Custom LiDAR shade & structural roof audit",
+      "Tier-1 N-type matte-black photovoltaic panels",
+      "HOA packets, PE stamps & utility permits handled",
+      "Concealed conduit & flashed waterproof mounts",
+      "Real-time panel-level production monitoring",
+    ],
+    image: MEDIA.INSTALLER_ROOF,
+    imageAlt: "Solar technician securing a black rooftop solar module",
+  },
+  {
+    id: "battery-storage",
+    title: "Battery storage solutions",
+    description:
+      "Store surplus daytime power for evening peak tariffs and seamless whole-home backup the instant the grid goes down.",
+    bullets: [
+      "Cobalt-free LFP basalt-finished wall stacks",
+      "15 kWh to 45 kWh modular home expansion",
+      "Automatic sub-20 ms blackout transfer switch",
+      "Storm-watch weather pre-charging included",
+      "15-year capacity & hardware warranty",
+    ],
+    image: MEDIA.BATTERY_IMAGE,
+    imageAlt: "Wall-mounted matte basalt battery storage unit in concrete garage",
+  },
+  {
+    id: "ev-charging",
+    title: "EV charger installation",
+    description:
+      "Solar-aware Level 2 charging integrated directly with your panel and battery so your vehicle charges from clean excess generation.",
+    bullets: [
+      "Up to 48A / 11.5 kW fast home charging",
+      "Dynamic load balancing protects main breakers",
+      "Solar-surplus scheduling via mobile app",
+      "Weather-rated indoor or carport wall mounting",
+      "Ready for single or dual-EV households",
+    ],
+    image: MEDIA.EV_HOME,
+    imageAlt: "Electric car plugged into smart wall charger under solar canopy",
+  },
+];
+
+export const WHY_CHOOSE_CARDS = [
+  {
+    id: "turnkey",
+    number: "01",
+    title: "Turnkey engineering",
+    description:
+      "From LiDAR consultation and PE-stamped permits to installation and fleet monitoring, one in-house team handles every step.",
+  },
+  {
+    id: "financing",
+    number: "02",
+    title: "Transparent ROI & incentives",
+    description:
+      "Clear cash, commercial depreciation, and financing schedules with zero inflated dealer fees or surprise rate escalators.",
+  },
+  {
+    id: "proven",
+    number: "03",
+    title: "Proven 25-year coverage",
+    description:
+      "640+ energized arrays backed by transferable panel, inverter, roof-penetration, and workmanship warranties.",
+  },
+] as const;
+
+export interface InsightPost {
+  id: string;
+  category: string;
+  readTime: string;
+  date: string;
+  title: string;
+  excerpt: string;
+  author: string;
+  authorAvatar: MediaAssetPath;
+  image: MediaAssetPath;
+  imageAlt: string;
+}
+
+export const INSIGHTS_POSTS: InsightPost[] = [
+  {
+    id: "solar-sizing-guide",
+    category: "Solar Installation",
+    readTime: "6 min read",
+    date: "Dec 18, 2026",
+    title: "The homeowner guide to sizing solar + battery storage",
+    excerpt:
+      "How to balance roof irradiance, summer HVAC peaks, and evening utility rates without overbuying panels or storage.",
+    author: "Elena Ramirez",
+    authorAvatar: MEDIA.AVATAR_2,
+    image: MEDIA.ROOF_ROWS,
+    imageAlt: "Rows of solar panels catching bright afternoon sunlight",
+  },
+  {
+    id: "ev-charging-solar",
+    category: "EV & Storage",
+    readTime: "5 min read",
+    date: "Dec 11, 2026",
+    title: "Charging your EV directly from surplus rooftop sun",
+    excerpt:
+      "Why pairing smart Level 2 load balancing with a 15 kWh battery cuts home fuel costs to pennies per mile.",
+    author: "Daniel Brooks",
+    authorAvatar: MEDIA.AVATAR_1,
+    image: MEDIA.EV_CABLE,
+    imageAlt: "Close-up of electric vehicle charging cable plugged in",
+  },
+  {
+    id: "incentives-explained",
+    category: "Incentives",
+    readTime: "4 min read",
+    date: "Dec 04, 2026",
+    title: "Tax credits, net metering & commercial demand savings",
+    excerpt:
+      "A plain-English breakdown of federal credits, utility buyback structures, and commercial payback timelines.",
+    author: "Marcus Chen",
+    authorAvatar: MEDIA.AVATAR_3,
+    image: MEDIA.COMMERCIAL_GLASS,
+    imageAlt: "Modern glass commercial building with clean energy infrastructure",
   },
 ];
 

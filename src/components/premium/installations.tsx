@@ -1,56 +1,72 @@
 "use client";
 
 import { useState } from "react";
-import { motion } from "motion/react";
-import { ArrowUpRight, MapPin } from "lucide-react";
 import Link from "next/link";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  MapPin,
+} from "lucide-react";
 import { INSTALLATIONS, type PropertyType } from "@/lib/solvale-data";
 
 type FilterValue = "all" | PropertyType;
 
 export function Installations() {
+  const prefersReducedMotion = useReducedMotion() ?? false;
   const [filter, setFilter] = useState<FilterValue>("all");
+  const [slideIndexById, setSlideIndexById] = useState<Record<string, number>>(
+    {}
+  );
 
   const visible =
     filter === "all"
       ? INSTALLATIONS
       : INSTALLATIONS.filter((item) => item.category === filter);
 
+  function moveSlide(projectId: string, total: number, delta: number) {
+    setSlideIndexById((prev) => {
+      const current = prev[projectId] ?? 0;
+      const next = (current + delta + total) % total;
+      return { ...prev, [projectId]: next };
+    });
+  }
+
   return (
     <section
       id="projects"
       aria-labelledby="projects-heading"
-      className="border-t border-stone-border bg-limestone py-20 text-ink sm:py-28"
+      className="border-t border-line bg-canvas py-20 text-ink sm:py-28"
     >
       <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
-        {/* Header + Filter Pills */}
         <motion.div
           initial={{ opacity: 0, y: 18 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.14 }}
-          transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
           className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between"
         >
-          <div className="max-w-xl">
-            <div className="mb-4 inline-flex items-center gap-3">
-              <span className="h-px w-8 bg-solar-amber-deep" aria-hidden="true" />
-              <span className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-solar-amber-deep">
-                Selected Installations
-              </span>
+          <div className="max-w-2xl">
+            <div className="inline-flex items-center gap-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-ink/75">
+              <span
+                className="h-2.5 w-2.5 rounded-[2px] bg-mint"
+                aria-hidden="true"
+              />
+              Projects
             </div>
             <h2
               id="projects-heading"
-              className="font-serif text-[clamp(2.35rem,4.4vw,3.75rem)] font-normal leading-[1.03] tracking-[-0.025em] text-basalt"
+              className="mt-4 text-[clamp(2.2rem,4.2vw,3.45rem)] font-semibold leading-[1.06] tracking-[-0.035em] text-ink"
             >
-              Built across Austin&apos;s limestone ridges and{" "}
-              <em className="italic text-solar-amber-deep">flat roofs.</em>
+              We bring renewable energy to every space
             </h2>
           </div>
 
           <div
             role="group"
             aria-label="Filter installations by type"
-            className="inline-flex self-start rounded-full border border-stone-border bg-warm-stone p-1 md:self-auto"
+            className="inline-flex self-start rounded-lg border border-line bg-surface p-1 md:self-auto"
           >
             {(
               [
@@ -66,15 +82,19 @@ export function Installations() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setFilter(option.value)}
-                  className={`relative rounded-full px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
-                    active ? "text-limestone" : "text-ink/75 hover:text-basalt"
+                  className={`relative rounded-[6px] px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    active ? "text-obsidian" : "text-muted-ink hover:text-ink"
                   }`}
                 >
                   {active && (
                     <motion.span
                       layoutId="projects-filter-pill"
-                      transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                      className="absolute inset-0 rounded-full bg-basalt"
+                      transition={{
+                        type: "spring",
+                        stiffness: 380,
+                        damping: 32,
+                      }}
+                      className="absolute inset-0 rounded-[6px] bg-mint"
                     />
                   )}
                   <span className="relative z-10">{option.label}</span>
@@ -84,128 +104,182 @@ export function Installations() {
           </div>
         </motion.div>
 
-        {/* Project Cards */}
-        <div
-          className={`mt-12 grid gap-7 ${
-            visible.length === 1
-              ? "grid-cols-1"
-              : "grid-cols-1 lg:grid-cols-2"
-          }`}
-        >
+        {/* Solvance Wide Project Cards with 3-Box RESULT Grid & Carousel */}
+        <div className="mt-12 space-y-8">
           {visible.map((project, idx) => {
-            const isLead = filter === "all" && idx === 0;
+            const activeSlide = slideIndexById[project.id] ?? 0;
+            const currentPhoto =
+              project.gallery[activeSlide] ?? project.gallery[0];
+
             return (
               <motion.article
                 key={project.id}
                 layout
-                initial={{ opacity: 0, y: 20 }}
+                initial={{ opacity: 0, y: 22 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.12 }}
                 transition={{
-                  duration: 0.65,
-                  delay: idx * 0.08,
+                  duration: 0.62,
+                  delay: idx * 0.06,
                   ease: [0.22, 1, 0.36, 1],
                 }}
-                className={`group flex flex-col overflow-hidden rounded-[26px] border border-stone-border bg-white/80 transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_28px_60px_-30px_rgba(18,22,25,0.22)] ${
-                  isLead ? "lg:col-span-2 lg:grid lg:grid-cols-12" : ""
-                }`}
+                className="grid overflow-hidden rounded-2xl border border-line bg-white shadow-[0_14px_40px_-28px_rgba(0,0,0,0.18)] lg:grid-cols-12"
               >
-                <div
-                  className={`relative overflow-hidden bg-basalt ${
-                    isLead ? "lg:col-span-7" : ""
-                  }`}
-                >
-                  <img
-                    src={project.image}
-                    alt={project.imageAlt}
-                    className={`w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04] ${
-                      isLead
-                        ? "aspect-[16/10] h-full lg:aspect-auto"
-                        : "aspect-[16/10]"
-                    }`}
-                  />
-                  <div className="absolute left-4 top-4 flex items-center gap-2">
-                    <span className="rounded-full border border-white/20 bg-basalt/70 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-limestone backdrop-blur-md">
-                      {project.category}
-                    </span>
-                    <span className="rounded-full border border-white/20 bg-basalt/70 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-solar-amber-soft backdrop-blur-md tabular-nums">
-                      {project.completedYear}
-                    </span>
-                  </div>
-                </div>
-
-                <div
-                  className={`flex flex-1 flex-col justify-between p-6 sm:p-8 ${
-                    isLead ? "lg:col-span-5" : ""
-                  }`}
-                >
+                {/* Left Details + RESULT 3-Box Grid */}
+                <div className="flex flex-col justify-between p-7 sm:p-9 lg:col-span-6">
                   <div>
-                    <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-muted-ink">
-                      <MapPin className="h-3.5 w-3.5 text-solar-amber-deep" aria-hidden="true" />
-                      {project.location}
+                    <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-muted-ink">
+                      <MapPin
+                        className="h-3.5 w-3.5 text-mint-deep"
+                        aria-hidden="true"
+                      />
+                      <span>{project.location}</span>
+                      <span>·</span>
+                      <span className="tabular-nums">
+                        {project.completedYear}
+                      </span>
                     </div>
-                    <h3 className="mt-2.5 font-serif text-[clamp(1.7rem,2.6vw,2.2rem)] font-normal leading-[1.08] tracking-[-0.02em] text-basalt">
+
+                    <h3 className="mt-3 text-[clamp(1.7rem,2.7vw,2.2rem)] font-semibold leading-[1.12] tracking-[-0.03em] text-ink">
                       {project.title}
                     </h3>
-                    <p className="mt-3 text-sm leading-relaxed text-muted-ink">
+
+                    <p className="mt-3 text-[15px] leading-relaxed text-muted-ink">
                       {project.summary}
                     </p>
 
-                    <ul className="mt-5 space-y-1.5 border-t border-stone-border pt-4 text-xs text-ink/80">
-                      {project.highlights.map((item) => (
-                        <li key={item} className="flex items-center gap-2">
-                          <span
-                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-solar-amber"
-                            aria-hidden="true"
-                          />
-                          {item}
-                        </li>
+                    <div className="mt-5 flex flex-wrap gap-2">
+                      {project.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-full border border-line bg-canvas px-3 py-1 text-xs font-medium text-ink/80"
+                        >
+                          {tag}
+                        </span>
                       ))}
-                    </ul>
+                    </div>
+
+                    {/* Solvance 3-Box RESULT Grid */}
+                    <div className="mt-8">
+                      <p className="font-mono text-[10.5px] font-medium uppercase tracking-[0.16em] text-muted-ink">
+                        Result
+                      </p>
+                      <div className="mt-2.5 grid grid-cols-3 gap-2.5">
+                        <div className="rounded-lg border border-line bg-canvas p-3.5">
+                          <span className="block font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted-ink">
+                            Power Rating
+                          </span>
+                          <span className="mt-1 block font-mono text-sm font-semibold text-ink tabular-nums sm:text-base">
+                            {project.systemSize}
+                          </span>
+                        </div>
+                        <div className="rounded-lg border border-line bg-canvas p-3.5">
+                          <span className="block font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted-ink">
+                            Storage
+                          </span>
+                          <span className="mt-1 block font-mono text-sm font-semibold text-ink tabular-nums sm:text-base">
+                            {project.storage}
+                          </span>
+                        </div>
+                        <div className="rounded-lg border border-line bg-canvas p-3.5">
+                          <span className="block font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted-ink">
+                            Est. Savings
+                          </span>
+                          <span className="mt-1 block font-mono text-sm font-semibold text-mint-deep tabular-nums sm:text-base">
+                            {project.annualSavings}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
-                  {/* Specs Strip */}
-                  <div className="mt-6 grid grid-cols-3 gap-3 border-t border-stone-border pt-5">
-                    <div>
-                      <span className="block font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted-ink">
-                        System
+                  <div className="mt-8">
+                    <Link
+                      href={`/funnel?type=${project.category}`}
+                      className="group inline-flex items-center gap-3 rounded-[4px] bg-mint py-2 pl-5 pr-2 text-[12px] font-semibold uppercase tracking-[0.05em] text-obsidian transition-colors hover:bg-mint-hover"
+                    >
+                      <span>View similar estimate</span>
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-[3px] bg-white text-obsidian">
+                        <ArrowRight
+                          className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
+                          aria-hidden="true"
+                        />
                       </span>
-                      <span className="mt-0.5 block font-mono text-sm font-semibold text-basalt tabular-nums">
-                        {project.systemSize}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted-ink">
-                        Storage
-                      </span>
-                      <span className="mt-0.5 block font-mono text-sm font-semibold text-basalt tabular-nums">
-                        {project.storage}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted-ink">
-                        Savings
-                      </span>
-                      <span className="mt-0.5 block font-mono text-sm font-semibold text-emerald-700 tabular-nums">
-                        {project.annualSavings}
-                      </span>
-                    </div>
+                    </Link>
                   </div>
+                </div>
+
+                {/* Right Interactive Photo Carousel */}
+                <div className="relative aspect-[4/3] overflow-hidden bg-obsidian lg:col-span-6 lg:aspect-auto lg:min-h-[380px]">
+                  <AnimatePresence mode="wait">
+                    <motion.img
+                      key={currentPhoto.src}
+                      src={currentPhoto.src}
+                      alt={currentPhoto.alt}
+                      initial={
+                        prefersReducedMotion
+                          ? { opacity: 0 }
+                          : { opacity: 0, scale: 1.03 }
+                      }
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0 }}
+                      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                  </AnimatePresence>
+
+                  {/* Carousel Controls */}
+                  {project.gallery.length > 1 && (
+                    <div className="absolute inset-x-4 bottom-4 flex items-center justify-between">
+                      <div className="flex items-center gap-1.5 rounded-full bg-obsidian/55 px-3 py-1.5 backdrop-blur-md">
+                        {project.gallery.map((photo, dotIdx) => (
+                          <button
+                            key={photo.src}
+                            type="button"
+                            aria-label={`Show photo ${dotIdx + 1} of ${project.title}`}
+                            onClick={() =>
+                              setSlideIndexById((prev) => ({
+                                ...prev,
+                                [project.id]: dotIdx,
+                              }))
+                            }
+                            className={`h-1.5 rounded-full transition-all ${
+                              dotIdx === activeSlide
+                                ? "w-5 bg-mint"
+                                : "w-1.5 bg-white/45 hover:bg-white/80"
+                            }`}
+                          />
+                        ))}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          aria-label={`Previous photo for ${project.title}`}
+                          onClick={() =>
+                            moveSlide(project.id, project.gallery.length, -1)
+                          }
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-obsidian/65 text-white backdrop-blur-md transition-colors hover:bg-mint hover:text-obsidian"
+                        >
+                          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Next photo for ${project.title}`}
+                          onClick={() =>
+                            moveSlide(project.id, project.gallery.length, 1)
+                          }
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-obsidian/65 text-white backdrop-blur-md transition-colors hover:bg-mint hover:text-obsidian"
+                        >
+                          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </motion.article>
             );
           })}
-        </div>
-
-        {/* Quiet inline link to funnel */}
-        <div className="mt-10 flex justify-center">
-          <Link
-            href="/funnel"
-            className="inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.16em] text-basalt underline decoration-solar-amber decoration-2 underline-offset-8 transition-colors hover:text-solar-amber-deep"
-          >
-            Request a LiDAR layout for your roof
-            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
         </div>
       </div>
     </section>

@@ -77,8 +77,8 @@ const PROJECT_IMAGE_OVERRIDES = [
     alt: "Aerial architectural view of commercial rooftop lined with geometric rows of matte-black solar panels",
   },
   {
-    image: MEDIA.EVENING_IMAGE,
-    alt: "Contemporary glass and limestone home glowing warmly at dusk beneath a subtle roof solar array",
+    image: MEDIA.EV_HOME,
+    alt: "Contemporary residence with wall-mounted EV charger beneath a solar canopy",
   },
 ] as const;
 
@@ -132,7 +132,7 @@ export default function BasicPage() {
         <section className="relative flex min-h-[540px] items-center overflow-hidden border-b border-stone-border bg-basalt sm:min-h-[600px]">
           <img
             src={MEDIA.HERO_POSTER}
-            alt="Modern limestone residence with matte-black rooftop solar array in warm golden-hour sunlight"
+            alt="Modern limestone residence with matte-black rooftop solar array in warm sunlight"
             className="absolute inset-0 h-full w-full object-cover object-center"
           />
           <div
@@ -154,7 +154,7 @@ export default function BasicPage() {
                 {BRAND.serviceArea}
               </p>
 
-              <h1 className="mt-5 font-serif text-4xl font-normal leading-[1.06] tracking-[-0.02em] text-limestone sm:text-5xl lg:text-6xl">
+              <h1 className="mt-5 font-sans text-4xl font-semibold leading-[1.06] tracking-[-0.03em] text-white sm:text-5xl lg:text-6xl">
                 Dependable solar &amp; battery storage for modern homes.
               </h1>
 
@@ -514,7 +514,7 @@ export default function BasicPage() {
         </section>
       </main>
 
-      <SiteFooter tone="light" />
+      <SiteFooter tone="dark" />
     </div>
   );
 }

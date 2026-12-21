@@ -1,84 +1,96 @@
 @import "tailwindcss";
 
 @theme inline {
-  /* Core Surfaces */
-  --color-limestone: #f6f4ef;
-  --color-warm-stone: #ede9e0;
-  --color-stone-border: #ddd7cb;
-  --color-basalt: #121619;
-  --color-basalt-elevated: #1b2126;
-  --color-basalt-border: #2a3239;
+  /* Core Solvance Palette */
+  --color-canvas: #fbfbfb;
+  --color-pure: #ffffff;
+  --color-surface: #ececec;
+  --color-line: #e4e4e4;
 
-  /* Typography Ink */
-  --color-ink: #161b1f;
-  --color-muted-ink: #5a646b;
-  --color-ink-inverse: #f6f4ef;
-  --color-muted-inverse: #a6b0b8;
+  --color-obsidian: #050505;
+  --color-obsidian-elevated: #151515;
+  --color-obsidian-border: rgba(255, 255, 255, 0.12);
 
-  /* Solar Accent */
-  --color-solar-amber: #e89b2d;
-  --color-solar-amber-soft: #f3c47a;
-  --color-solar-amber-deep: #c97d16;
-  --color-amber-glow: rgba(232, 155, 45, 0.18);
+  --color-forest: #143a2b;
+  --color-forest-elevated: #1b4a37;
+  --color-forest-border: rgba(255, 255, 255, 0.14);
 
-  /* Fonts mapped from next/font/google variables on <html> */
-  --font-sans: var(--font-sans), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-serif), "Instrument Serif", Georgia, "Times New Roman", serif;
-  --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-mint: #01f091;
+  --color-mint-hover: #24f7a2;
+  --color-mint-deep: #008751;
+  --color-mint-glow: rgba(1, 240, 145, 0.16);
 
-  /* Radii & Shadows */
-  --shadow-soft-stone: 0 24px 60px -30px rgba(18, 22, 25, 0.16);
-  --shadow-basalt-float: 0 22px 54px -20px rgba(0, 0, 0, 0.55);
-  --shadow-amber-halo: 0 0 0 1px rgba(232, 155, 45, 0.28), 0 18px 50px -18px rgba(232, 155, 45, 0.35);
+  --color-ink: #050505;
+  --color-muted-ink: #525b56;
+  --color-muted-inverse: #a7b5ae;
+
+  /* Compatibility aliases for shared utilities */
+  --color-limestone: #fbfbfb;
+  --color-warm-stone: #f2f2f0;
+  --color-stone-border: #e4e4e4;
+  --color-basalt: #050505;
+  --color-basalt-elevated: #151515;
+  --color-basalt-border: rgba(255, 255, 255, 0.12);
+  --color-solar-amber: #01f091;
+  --color-solar-amber-soft: #5ef8b8;
+  --color-solar-amber-deep: #008751;
+  --color-amber-glow: rgba(1, 240, 145, 0.14);
+
+  /* Typography */
+  --font-sans: var(--font-sans), "Onest", system-ui, -apple-system, sans-serif;
+  --font-serif: var(--font-sans), "Onest", system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
 }
 
-:root {
-  --surface-limestone: #f6f4ef;
-  --surface-warm-stone: #ede9e0;
-  --surface-basalt: #121619;
-  --surface-basalt-elevated: #1b2126;
-  --ink-primary: #161b1f;
-  --ink-muted: #5a646b;
-  --accent-amber: #e89b2d;
-  --accent-amber-glow: rgba(232, 155, 45, 0.18);
-  --hairline-light: rgba(22, 27, 31, 0.11);
-  --hairline-dark: rgba(246, 244, 239, 0.12);
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #fbfbfb;
+    color: #050505;
+  }
+
+  body {
+    background-color: #fbfbfb;
+    color: #050505;
+    overflow-x: clip;
+  }
+
+  ::selection {
+    background-color: #01f091;
+    color: #050505;
+  }
 }
 
-html {
-  scroll-behavior: smooth;
-  background-color: var(--surface-limestone);
-  color: var(--ink-primary);
+/* Solvance fluted dark-emerald CTA banner */
+.fluted-emerald-cta {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(1, 240, 145, 0.09) 0px,
+      rgba(1, 240, 145, 0.0) 18px,
+      rgba(0, 0, 0, 0.36) 44px,
+      rgba(1, 240, 145, 0.08) 72px
+    ),
+    radial-gradient(60% 90% at 50% 45%, #007846 0%, #0d2b1f 48%, #050505 100%);
 }
 
-body {
-  font-family: var(--font-sans), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  background-color: var(--surface-limestone);
-  color: var(--ink-primary);
-  overflow-x: clip;
-  text-rendering: optimizeLegibility;
+@keyframes solvance-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
 }
 
-::selection {
-  background-color: rgba(232, 155, 45, 0.28);
-  color: #121619;
+.solvance-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: solvance-marquee 26s linear infinite;
 }
 
-/* Hairline architectural dividers */
-.hairline-light {
-  border-color: var(--hairline-light);
-}
-
-.hairline-dark {
-  border-color: var(--hairline-dark);
-}
-
-.amber-glow-surface {
-  background: radial-gradient(
-    60% 60% at 50% 0%,
-    rgba(232, 155, 45, 0.18) 0%,
-    rgba(232, 155, 45, 0) 72%
-  );
+.solvance-marquee-track:hover {
+  animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -86,12 +98,13 @@ body {
     scroll-behavior: auto;
   }
 
+  .solvance-marquee-track {
+    animation: none;
+  }
+
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
   }
 }
