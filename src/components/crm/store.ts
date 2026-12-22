@@ -1,0 +1,708 @@
+import { matches } from "./list";
+import {
+  usd,
+  type CrmConfig,
+  type CrmDeal,
+  type CrmState,
+  type FieldDef,
+  type FieldValue,
+  type FieldValues,
+  type MessageRole,
+  type ObjectRecord,
+  type Rule,
+  type RuleTrigger,
+  type Task,
+} from "./types";
+
+/*
+ * Every change to the CRM is a plain function from one state to the next.
+ * Screens never edit state directly, so undo, saving and automations work the
+ * same way wherever a change comes from.
+ */
+
+export const uid = (prefix: string) =>
+  `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+/** Local date as YYYY-MM-DD, `offset` days from today */
+export function day(offset = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+const clock = () =>
+  new Date().toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+export function ago(at: number) {
+  const min = Math.floor((Date.now() - at) / 60_000);
+  if (min < 1) return "Just now";
+  if (min < 60) return `${min}m ago`;
+  if (min < 1440) return `${Math.floor(min / 60)}h ago`;
+  return `${Math.floor(min / 1440)}d ago`;
+}
+
+/* ------------------------------------------------------------------ Fields */
+
+/** The columns every person has, in every industry */
+export function dealFields(
+  state: CrmState,
+  config: { valueLabel: string },
+): FieldDef[] {
+  return [
+    { id: "name", label: "Name", type: "text" },
+    { id: "title", label: "Interested in", type: "text" },
+    {
+      id: "stage",
+      label: "Stage",
+      type: "choice",
+      choices: state.stages.map((s) => ({ value: s.id, label: s.label })),
+    },
+    { id: "value", label: config.valueLabel, type: "money" },
+    { id: "score", label: "Score", type: "number" },
+    ...state.fields,
+    {
+      id: "owner",
+      label: "Owner",
+      type: "text",
+      suggest: [...new Set(state.deals.map((d) => d.owner).filter(Boolean))],
+    },
+    { id: "slot", label: "Time", type: "text" },
+    { id: "company", label: "Company", type: "text" },
+    { id: "email", label: "Email", type: "text" },
+    { id: "phone", label: "Phone", type: "text" },
+    { id: "source", label: "Source", type: "text" },
+  ];
+}
+
+const OWN_KEYS = [
+  "name",
+  "title",
+  "stage",
+  "value",
+  "score",
+  "owner",
+  "slot",
+  "company",
+  "email",
+  "phone",
+  "source",
+] as const;
+type OwnKey = (typeof OWN_KEYS)[number];
+const isOwn = (id: string): id is OwnKey =>
+  (OWN_KEYS as readonly string[]).includes(id);
+
+export const dealValue = (deal: CrmDeal, field: string): FieldValue =>
+  isOwn(field) ? deal[field] : deal.values[field];
+
+export const choicesOf = (field: FieldDef) =>
+  field.choices ?? (field.options ?? []).map((o) => ({ value: o, label: o }));
+
+export function formatValue(field: FieldDef, value: FieldValue): string {
+  if (value === undefined || value === null || value === "") return "";
+  switch (field.type) {
+    case "money":
+      return usd(Number(value));
+    case "number":
+      return Number(value).toLocaleString("en-US");
+    case "yesno":
+      return value ? "Yes" : "No";
+    case "choice":
+      return (
+        choicesOf(field).find((c) => c.value === value)?.label ?? String(value)
+      );
+    case "date": {
+      const d = new Date(`${value}T00:00:00`);
+      return Number.isNaN(d.getTime())
+        ? String(value)
+        : d.toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          });
+    }
+    default:
+      return String(value);
+  }
+}
+
+/** Turns typed or imported text into what the field stores */
+export function parseValue(field: FieldDef, text: string): FieldValue {
+  const t = text.trim();
+  if (!t) return undefined;
+  switch (field.type) {
+    case "money":
+    case "number": {
+      const n = Number(t.replace(/[$,\s]/g, ""));
+      return Number.isFinite(n) ? n : undefined;
+    }
+    case "yesno":
+      return /^(yes|true|1|y)$/i.test(t);
+    case "choice":
+      return (
+        choicesOf(field).find(
+          (c) => c.value === t || c.label.toLowerCase() === t.toLowerCase(),
+        )?.value ?? (field.choices ? undefined : t)
+      );
+    case "date": {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+      const d = new Date(t);
+      if (Number.isNaN(d.getTime())) return undefined;
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+    default:
+      return t;
+  }
+}
+
+/* ------------------------------------------------------------------ People */
+
+const stageName = (s: CrmState, id: string) =>
+  s.stages.find((x) => x.id === id)?.label ?? id;
+
+function patchDeal(
+  s: CrmState,
+  id: string,
+  change: (deal: CrmDeal) => CrmDeal,
+  log?: string,
+): CrmState {
+  return {
+    ...s,
+    deals: s.deals.map((d) => {
+      if (d.id !== id) return d;
+      const next = change(d);
+      return log
+        ? {
+            ...next,
+            log: [
+              { id: uid("log"), text: log, at: Date.now() },
+              ...(next.log ?? []),
+            ],
+          }
+        : next;
+    }),
+  };
+}
+
+export function setDealValue(
+  s: CrmState,
+  id: string,
+  field: FieldDef,
+  value: FieldValue,
+): CrmState {
+  const deal = s.deals.find((d) => d.id === id);
+  if (!deal || dealValue(deal, field.id) === value) return s;
+  if (field.id === "stage") return moveDeal(s, id, String(value ?? ""));
+  // A person always needs a name, and totals need numbers
+  if (field.id === "name" && !value) return s;
+  const next =
+    field.id === "value" || field.id === "score"
+      ? Number(value ?? 0)
+      : field.id === "title" || field.id === "owner" || field.id === "source"
+        ? String(value ?? "")
+        : value;
+  const shown = formatValue(field, next);
+  return patchDeal(
+    s,
+    id,
+    (d) =>
+      isOwn(field.id)
+        ? { ...d, [field.id]: next }
+        : { ...d, values: { ...d.values, [field.id]: next } },
+    shown ? `${field.label} set to ${shown}` : `${field.label} cleared`,
+  );
+}
+
+export function addDeal(
+  s: CrmState,
+  deal: CrmDeal,
+  { rules = true } = {},
+): CrmState {
+  const known = s.stages.some((x) => x.id === deal.stage);
+  const next: CrmDeal = {
+    ...deal,
+    stage: known ? deal.stage : s.stages[0].id,
+    createdAt: deal.createdAt ?? (deal.live ? Date.now() : undefined),
+    log: [{ id: uid("log"), text: "Added", at: Date.now() }],
+  };
+  const added = { ...s, deals: [next, ...s.deals] };
+  return rules ? runRules(added, next.id, { type: "created" }) : added;
+}
+
+/** A person added by hand or from a file */
+export function newDeal(s: CrmState, values: FieldValues): CrmDeal {
+  const text = (id: string) => (values[id] ? String(values[id]) : undefined);
+  return {
+    id: uid("deal"),
+    name: text("name") ?? "No name",
+    title: text("title") ?? "",
+    value: Number(values.value ?? 0),
+    score: Number(values.score ?? 50),
+    stage: text("stage") ?? s.stages[0].id,
+    owner: text("owner") ?? "",
+    source: text("source") ?? "Added by hand",
+    company: text("company"),
+    email: text("email"),
+    phone: text("phone"),
+    slot: text("slot"),
+    age: "Just now",
+    createdAt: Date.now(),
+    values: Object.fromEntries(
+      Object.entries(values).filter(([id]) => !isOwn(id)),
+    ),
+    messages: [],
+  };
+}
+
+export function moveDeal(
+  s: CrmState,
+  id: string,
+  stage: string,
+  ran = new Set<string>(),
+): CrmState {
+  const deal = s.deals.find((d) => d.id === id);
+  if (!deal || deal.stage === stage || !s.stages.some((x) => x.id === stage))
+    return s;
+  const moved = patchDeal(
+    s,
+    id,
+    (d) => ({ ...d, stage }),
+    `Moved from ${stageName(s, deal.stage)} to ${stageName(s, stage)}`,
+  );
+  return runRules(moved, id, { type: "stage", stage }, ran);
+}
+
+export function removeDeals(s: CrmState, ids: string[]): CrmState {
+  const gone = new Set(ids);
+  return {
+    ...s,
+    deals: s.deals.filter((d) => !gone.has(d.id)),
+    tasks: s.tasks.filter((t) => !t.dealId || !gone.has(t.dealId)),
+    // Records such as an order are kept. They only lose the link.
+    records: s.records.map((r) =>
+      r.dealId && gone.has(r.dealId) ? { ...r, dealId: undefined } : r,
+    ),
+  };
+}
+
+export const say = (
+  s: CrmState,
+  id: string,
+  role: MessageRole,
+  text: string,
+): CrmState =>
+  patchDeal(s, id, (d) => ({
+    ...d,
+    messages: [...d.messages, { id: uid("msg"), role, text, time: clock() }],
+  }));
+
+export const addNote = (s: CrmState, id: string, text: string): CrmState =>
+  patchDeal(s, id, (d) => ({
+    ...d,
+    notes: [{ id: uid("note"), text, at: Date.now() }, ...(d.notes ?? [])],
+  }));
+
+export const removeNote = (s: CrmState, id: string, note: string): CrmState =>
+  patchDeal(s, id, (d) => ({
+    ...d,
+    notes: d.notes?.filter((n) => n.id !== note),
+  }));
+
+/* ------------------------------------------------------------------- Tasks */
+
+export const addTask = (
+  s: CrmState,
+  task: Pick<Task, "title" | "due" | "dealId">,
+): CrmState => ({
+  ...s,
+  tasks: [{ id: uid("task"), done: false, ...task }, ...s.tasks],
+});
+
+export const setTask = (
+  s: CrmState,
+  id: string,
+  change: Partial<Task>,
+): CrmState => ({
+  ...s,
+  tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...change } : t)),
+});
+
+export const removeTask = (s: CrmState, id: string): CrmState => ({
+  ...s,
+  tasks: s.tasks.filter((t) => t.id !== id),
+});
+
+/* ----------------------------------------------------------------- Records */
+
+export const addRecord = (s: CrmState, record: ObjectRecord): CrmState => ({
+  ...s,
+  records: [record, ...s.records],
+});
+
+export const setRecord = (
+  s: CrmState,
+  id: string,
+  change: (r: ObjectRecord) => ObjectRecord,
+): CrmState => ({
+  ...s,
+  records: s.records.map((r) => (r.id === id ? change(r) : r)),
+});
+
+export const removeRecords = (s: CrmState, ids: string[]): CrmState => ({
+  ...s,
+  records: s.records.filter((r) => !ids.includes(r.id)),
+});
+
+/* ----------------------------------------------------------- Customization */
+
+export function addObject(s: CrmState, id: string, label: string): CrmState {
+  return {
+    ...s,
+    objects: [
+      ...s.objects,
+      {
+        id,
+        label,
+        single: label
+          .replace(/ies$/i, "y")
+          .replace(/(x|ss|ch|sh)es$/i, "$1")
+          .replace(/([^s])s$/i, "$1"),
+        fields: [
+          { id: "name", label: "Name", type: "text" },
+          {
+            id: "status",
+            label: "Status",
+            type: "choice",
+            options: ["New", "In progress", "Done"],
+          },
+        ],
+      },
+    ],
+  };
+}
+
+export const removeObject = (s: CrmState, id: string): CrmState => ({
+  ...s,
+  objects: s.objects.filter((o) => o.id !== id),
+  records: s.records.filter((r) => r.object !== id),
+  views: s.views.filter((v) => v.scope !== id),
+});
+
+/** Changes the field list of people ("deals") or of one object */
+export function setFields(
+  s: CrmState,
+  scope: string,
+  change: (fields: FieldDef[]) => FieldDef[],
+): CrmState {
+  return scope === "deals"
+    ? { ...s, fields: change(s.fields) }
+    : {
+        ...s,
+        objects: s.objects.map((o) =>
+          o.id === scope ? { ...o, fields: change(o.fields) } : o,
+        ),
+      };
+}
+
+export function removeField(s: CrmState, scope: string, id: string): CrmState {
+  const drop = <T extends { values: Record<string, FieldValue> }>(
+    row: T,
+  ): T => {
+    const { [id]: _gone, ...values } = row.values;
+    return { ...row, values };
+  };
+  const next = setFields(s, scope, (fields) =>
+    fields.filter((f) => f.id !== id),
+  );
+  return {
+    ...next,
+    deals: scope === "deals" ? next.deals.map(drop) : next.deals,
+    records: next.records.map((r) => (r.object === scope ? drop(r) : r)),
+    views: next.views.map((v) =>
+      v.scope === scope
+        ? {
+            ...v,
+            filters: v.filters.filter((f) => f.field !== id),
+            sort: v.sort?.field === id ? null : v.sort,
+          }
+        : v,
+    ),
+    rules:
+      scope === "deals"
+        ? next.rules.map((r) =>
+            r.if?.field === id ? { ...r, on: false, if: undefined } : r,
+          )
+        : next.rules,
+  };
+}
+
+/** People in the removed stage go to the one before it, or after it if it was first. */
+export function removeStage(s: CrmState, id: string): CrmState {
+  const at = s.stages.findIndex((x) => x.id === id);
+  const to = s.stages[at - 1] ?? s.stages[at + 1];
+  if (at < 0 || !to) return s;
+  return {
+    ...s,
+    stages: s.stages.filter((x) => x.id !== id),
+    deals: s.deals.map((d) => (d.stage === id ? { ...d, stage: to.id } : d)),
+    rules: s.rules.filter(
+      (r) =>
+        !(r.when.type === "stage" && r.when.stage === id) &&
+        !(r.then.type === "stage" && r.then.stage === id),
+    ),
+  };
+}
+
+export function shiftStage(s: CrmState, id: string, by: number): CrmState {
+  const from = s.stages.findIndex((x) => x.id === id);
+  const to = from + by;
+  if (from < 0 || to < 0 || to >= s.stages.length) return s;
+  const stages = [...s.stages];
+  [stages[from], stages[to]] = [stages[to], stages[from]];
+  return { ...s, stages };
+}
+
+/* ------------------------------------------------------------- Automations */
+
+const fill = (text: string, deal: CrmDeal) =>
+  text
+    .replaceAll("{name}", deal.name.split(" ")[0])
+    .replaceAll("{interest}", deal.title);
+
+/** Runs every rule that fits. `ran` stops two rules from triggering each other forever. */
+export function runRules(
+  s: CrmState,
+  dealId: string,
+  trigger: RuleTrigger,
+  ran = new Set<string>(),
+): CrmState {
+  let next = s;
+  for (const { id } of s.rules) {
+    const rule = next.rules.find((r) => r.id === id);
+    const deal = next.deals.find((d) => d.id === dealId);
+    if (!rule?.on || !deal || ran.has(id)) continue;
+    if (rule.when.type !== trigger.type) continue;
+    if (
+      rule.when.type === "stage" &&
+      trigger.type === "stage" &&
+      rule.when.stage !== trigger.stage
+    )
+      continue;
+    if (rule.if && !matches(dealValue(deal, rule.if.field), rule.if)) continue;
+
+    ran.add(id);
+    next = {
+      ...next,
+      rules: next.rules.map((r) =>
+        r.id === id ? { ...r, runs: r.runs + 1 } : r,
+      ),
+    };
+    next = act(next, deal, rule, ran);
+  }
+  return next;
+}
+
+function act(
+  s: CrmState,
+  deal: CrmDeal,
+  rule: Rule,
+  ran: Set<string>,
+): CrmState {
+  const { then } = rule;
+  switch (then.type) {
+    case "task": {
+      const title = fill(then.title, deal);
+      return patchDeal(
+        addTask(s, { title, due: day(then.days), dealId: deal.id }),
+        deal.id,
+        (d) => d,
+        `Automation added the task "${title}"`,
+      );
+    }
+    case "message":
+      return patchDeal(
+        say(s, deal.id, "auto", fill(then.text, deal)),
+        deal.id,
+        (d) => d,
+        "Automation sent a message",
+      );
+    case "owner":
+      return patchDeal(
+        s,
+        deal.id,
+        (d) => ({ ...d, owner: then.owner }),
+        `Automation assigned ${then.owner}`,
+      );
+    case "stage":
+      return moveDeal(s, deal.id, then.stage, ran);
+  }
+}
+
+/* ------------------------------------------------------- Start and form sync */
+
+/** What the form knows about a lead. Ids and times are left out because they can differ on each load. */
+const snapshot = (d: CrmDeal) =>
+  JSON.stringify({
+    ...Object.fromEntries(OWN_KEYS.map((k) => [k, d[k] ?? null])),
+    values: d.values,
+    messages: d.messages.map((m) => [m.role, m.text]),
+  });
+
+/** Copies in new leads from the form, then applies what the form changed since, such as a booked time. */
+export function ingest(s: CrmState, incoming: CrmDeal[]): CrmState {
+  let next = s;
+  // Oldest first, so the newest ends up on top
+  for (const deal of [...incoming].reverse()) {
+    const now = snapshot(deal);
+    const before = next.seen[deal.id];
+    if (before === now) continue;
+    next = { ...next, seen: { ...next.seen, [deal.id]: now } };
+    if (before === undefined) {
+      // Someone who booked in the form still passes through the first stage, so
+      // the automations for both stages run
+      next = deal.live
+        ? moveDeal(
+            addDeal(next, { ...deal, stage: next.stages[0].id }),
+            deal.id,
+            deal.stage,
+          )
+        : addDeal(next, deal, { rules: false });
+      continue;
+    }
+    if (!next.deals.some((d) => d.id === deal.id)) continue;
+
+    const old = JSON.parse(before);
+    const changed = OWN_KEYS.filter(
+      (k) => k !== "stage" && (deal[k] ?? null) !== old[k],
+    );
+    const values = Object.fromEntries(
+      Object.entries(deal.values).filter(([k, v]) => v !== old.values[k]),
+    );
+    next = patchDeal(next, deal.id, (d) => ({
+      ...d,
+      ...Object.fromEntries(changed.map((k) => [k, deal[k]])),
+      values: { ...d.values, ...values },
+      messages: [
+        ...d.messages,
+        ...deal.messages
+          .slice(old.messages.length)
+          .map((m) => ({ ...m, id: uid("msg") })),
+      ],
+    }));
+    if (deal.stage !== old.stage) next = moveDeal(next, deal.id, deal.stage);
+  }
+  return next;
+}
+
+const waiting = (d: CrmDeal) => d.messages.at(-1)?.role === "in";
+
+/** The sample workspace a first-time visitor sees */
+export function createState<L extends { id: string }>(
+  config: CrmConfig<L>,
+  leads: CrmDeal[],
+): CrmState {
+  const samples = leads.filter((d) => !d.live);
+  const byName = new Map(samples.map((d) => [d.name, d.id]));
+  return {
+    version: 1,
+    deals: samples,
+    seen: Object.fromEntries(samples.map((d) => [d.id, snapshot(d)])),
+    stages: config.stages,
+    fields: config.fields,
+    objects: config.objects,
+    records: config.records().map((r, i) => ({
+      id: `rec-${i}`,
+      object: r.object,
+      dealId: r.person ? byName.get(r.person) : undefined,
+      values: r.values,
+    })),
+    tasks: [...samples]
+      .sort(
+        (a, b) => Number(waiting(b)) - Number(waiting(a)) || b.score - a.score,
+      )
+      .slice(0, 6)
+      .map((d, i) => ({
+        id: `task-${i}`,
+        title: waiting(d)
+          ? `Reply to ${d.name}`
+          : d.slot
+            ? `Prepare for ${d.name}`
+            : `Follow up with ${d.name}`,
+        due: day(i < 4 ? 0 : i - 3),
+        done: false,
+        dealId: d.id,
+      })),
+    views: [],
+    rules: config.rules.map((r, i) => ({
+      ...r,
+      id: `rule-${i}`,
+      on: true,
+      runs: 0,
+    })),
+  };
+}
+
+/* ----------------------------------------------------------------- Storage */
+
+/** Where the CRM keeps its data. Swap this for an API client to use a real backend. */
+export interface CrmStorage {
+  load: () => Promise<CrmState | null>;
+  save: (state: CrmState) => Promise<void>;
+  clear: () => Promise<void>;
+}
+
+const LISTS = [
+  "deals",
+  "stages",
+  "fields",
+  "objects",
+  "records",
+  "tasks",
+  "views",
+  "rules",
+] as const;
+
+export function readState(text: string | null): CrmState | null {
+  if (!text) return null;
+  try {
+    const s = JSON.parse(text);
+    const ok =
+      s?.version === 1 &&
+      s.seen &&
+      LISTS.every((k) => Array.isArray(s[k])) &&
+      s.stages.length > 0;
+    return ok ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+// Kept for this visit when the browser refuses to store anything
+const unsaved = new Map<string, CrmState>();
+
+export const browserStorage = (key: string): CrmStorage => ({
+  load: async () => {
+    const held = unsaved.get(key);
+    if (held) return held;
+    try {
+      return readState(window.localStorage.getItem(key));
+    } catch {
+      return null;
+    }
+  },
+  save: async (state) => {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(state));
+      unsaved.delete(key);
+    } catch (error) {
+      unsaved.set(key, state);
+      throw error;
+    }
+  },
+  clear: async () => {
+    unsaved.delete(key);
+    window.localStorage.removeItem(key);
+  },
+});

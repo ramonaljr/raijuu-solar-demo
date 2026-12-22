@@ -1,0 +1,955 @@
+"use client";
+
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Columns3,
+  Download,
+  Filter as FilterIcon,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
+import { FieldInput } from "./fields";
+import {
+  applyList,
+  mapHeadings,
+  opLabel,
+  opsFor,
+  parseCsv,
+  toCsv,
+} from "./list";
+import { choicesOf, formatValue, parseValue, setFields, uid } from "./store";
+import { titleOf, type ListSource } from "./sources";
+import { Card, PillButton, inputClass } from "./ui";
+import {
+  cap,
+  usdShort,
+  type CrmState,
+  type FieldDef,
+  type Filter,
+  type ListSettings,
+} from "./types";
+
+const PAGE = 60;
+const MAX_IMPORT = 1000;
+
+const START: ListSettings = {
+  mode: "board",
+  filters: [],
+  sort: null,
+  hidden: [],
+};
+
+/** The board and the table for any kind of record, with filters, sorting, saved views and CSV. */
+export function RecordList<T extends { id: string }>({
+  source,
+  state,
+  change,
+  notify,
+  open,
+  add,
+  card,
+  startMode = "board",
+}: {
+  source: ListSource<T>;
+  state: CrmState;
+  change: (fn: (s: CrmState) => CrmState, notice?: string) => void;
+  notify: (text: string) => void;
+  open: (id: string) => void;
+  /** Opens the form for a new record, filled in with the board column */
+  add: (column?: string) => void;
+  card: (row: T) => ReactNode;
+  startMode?: ListSettings["mode"];
+}) {
+  const [settings, setSettings] = useState<ListSettings>({
+    ...START,
+    mode: source.boardField ? startMode : "table",
+  });
+  const [viewId, setViewId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [tool, setTool] = useState<"filter" | "columns" | "save" | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [limit, setLimit] = useState(PAGE);
+  const file = useRef<HTMLInputElement | null>(null);
+
+  const { fields, boardField } = source;
+  const { mode, filters, sort, hidden } = settings;
+  const tune = (next: Partial<ListSettings>) =>
+    setSettings((s) => ({ ...s, ...next }));
+  const fieldOf = (id: string) => fields.find((f) => f.id === id);
+
+  const shown = useMemo(
+    () =>
+      applyList(source.rows, source.get, {
+        query,
+        filters: filters.filter((f) => fieldOf(f.field)),
+        sort,
+        show: (row) =>
+          fields.map((f) => formatValue(f, source.get(row, f.id))).join(" "),
+        rank: (row, id) => {
+          const field = fieldOf(id);
+          const value = source.get(row, id);
+          if (field?.type !== "choice" || !value) return value;
+          return choicesOf(field).findIndex((c) => c.value === value);
+        },
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [source.rows, fields, query, filters, sort],
+  );
+  const chosen = shown.filter((r) => picked.includes(r.id)).map((r) => r.id);
+  const columns = fields.filter((f, i) => i === 0 || !hidden.includes(f.id));
+  const views = state.views.filter((v) => v.scope === source.scope);
+
+  function show(view: { id: string } & ListSettings) {
+    const { mode, filters, sort, hidden } = view;
+    setSettings({ mode, filters, sort, hidden });
+    setViewId(view.id);
+    setTool(null);
+  }
+
+  function saveView(name: string) {
+    const old = views.find((v) => v.name.toLowerCase() === name.toLowerCase());
+    const view = {
+      id: old?.id ?? uid("view"),
+      scope: source.scope,
+      name,
+      ...settings,
+    };
+    change(
+      (s) => ({
+        ...s,
+        views: [...s.views.filter((v) => v.id !== view.id), view],
+      }),
+      `Saved the view "${name}"`,
+    );
+    setViewId(view.id);
+    setTool(null);
+  }
+
+  function remove(ids: string[]) {
+    change(
+      (s) => source.remove(s, ids),
+      ids.length === 1
+        ? `Deleted 1 ${source.single}`
+        : `Deleted ${ids.length} ${source.plural}`,
+    );
+    setPicked([]);
+  }
+
+  function download() {
+    const rows = [
+      fields.map((f) => f.label),
+      ...shown.map((r) =>
+        fields.map((f) => {
+          const value = source.get(r, f.id);
+          // Plain numbers and dates open correctly in a spreadsheet
+          return f.type === "choice" || f.type === "yesno"
+            ? formatValue(f, value)
+            : String(value ?? "");
+        }),
+      ),
+    ];
+    const url = URL.createObjectURL(
+      new Blob(["\uFEFF", toCsv(rows)], { type: "text/csv;charset=utf-8" }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${source.plural.replace(/\s+/g, "-")}.csv`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function upload(chosenFile: File) {
+    const [headings, ...rows] = parseCsv(await chosenFile.text());
+    if (!headings || !rows.length) {
+      notify("That file has no rows to import");
+      return;
+    }
+    const { columns: found, added } = mapHeadings(headings, fields);
+    if (!found.some((f) => f?.id === fields[0].id)) {
+      notify(`The file needs a column called "${fields[0].label}"`);
+      return;
+    }
+    const batch = rows.slice(0, MAX_IMPORT);
+    change(
+      (s) =>
+        batch.reduceRight(
+          (next, row) =>
+            source.insert(
+              next,
+              Object.fromEntries(
+                found.flatMap((f, i) => {
+                  const value = f && parseValue(f, row[i] ?? "");
+                  return f && value !== undefined ? [[f.id, value]] : [];
+                }),
+              ),
+            ),
+          added.length
+            ? setFields(s, source.scope, (old) => [...old, ...added])
+            : s,
+        ),
+      rows.length > MAX_IMPORT
+        ? `Imported the first ${MAX_IMPORT} of ${rows.length} rows`
+        : `Imported ${batch.length} ${batch.length === 1 ? source.single : source.plural}`,
+    );
+  }
+
+  return (
+    <div>
+      <div
+        role="group"
+        aria-label="Saved views"
+        className="mb-3 flex flex-wrap items-center gap-2"
+      >
+        <PillButton
+          solid={!viewId}
+          aria-pressed={!viewId}
+          onClick={() => {
+            setSettings({ ...START, mode });
+            setViewId(null);
+          }}
+        >
+          All {source.plural}
+        </PillButton>
+        {views.map((v) => (
+          <span key={v.id} className="inline-flex">
+            <PillButton
+              solid={viewId === v.id}
+              aria-pressed={viewId === v.id}
+              className="!rounded-r-none !pr-2"
+              onClick={() => show(v)}
+            >
+              {v.name}
+            </PillButton>
+            <PillButton
+              solid={viewId === v.id}
+              aria-label={`Delete the view ${v.name}`}
+              className="!rounded-l-none !border-l-0 !px-2.5"
+              onClick={() => {
+                change(
+                  (s) => ({ ...s, views: s.views.filter((x) => x !== v) }),
+                  `Deleted the view "${v.name}"`,
+                );
+                if (viewId === v.id) setViewId(null);
+              }}
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </PillButton>
+          </span>
+        ))}
+        <PillButton
+          aria-expanded={tool === "save"}
+          onClick={() => setTool(tool === "save" ? null : "save")}
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Save view
+        </PillButton>
+      </div>
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-60">
+          <Search
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--c-muted)]"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={`Search ${source.plural}`}
+            aria-label={`Search ${source.plural}`}
+            className={`${inputClass} pl-10 pr-4`}
+          />
+        </div>
+        {boardField && (
+          <div className="flex rounded-[var(--c-p)] bg-[var(--c-card)] p-1">
+            {(["board", "table"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                onClick={() => tune({ mode: m })}
+                className={`min-h-8 rounded-[var(--c-p)] px-3.5 text-[13px] font-semibold capitalize focus-visible:outline-2 focus-visible:outline-[var(--c-ink)] ${mode === m ? "bg-[var(--c-dark)] text-[var(--c-dark-ink)]" : ""}`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        )}
+        <PillButton
+          aria-expanded={tool === "filter"}
+          onClick={() => {
+            if (tool !== "filter" && !filters.length)
+              tune({ filters: [firstFilter(boardField ?? fields[0])] });
+            setTool(tool === "filter" ? null : "filter");
+          }}
+        >
+          <FilterIcon className="h-4 w-4" aria-hidden="true" />
+          Filter
+          {filters.length > 0 && ` (${filters.length})`}
+        </PillButton>
+        <div className="flex items-center gap-1">
+          <select
+            aria-label="Sort by"
+            value={sort?.field ?? ""}
+            onChange={(e) =>
+              tune({
+                sort: e.target.value
+                  ? { field: e.target.value, desc: sort?.desc ?? false }
+                  : null,
+              })
+            }
+            className={`${inputClass} !w-auto max-w-[45vw] px-4 text-[13px] font-semibold`}
+          >
+            <option value="">Newest first</option>
+            {fields.map((f) => (
+              <option key={f.id} value={f.id}>
+                Sort: {f.label}
+              </option>
+            ))}
+          </select>
+          {sort && (
+            <PillButton
+              className="!px-3"
+              aria-label={
+                sort.desc ? "Sort lowest first" : "Sort highest first"
+              }
+              onClick={() => tune({ sort: { ...sort, desc: !sort.desc } })}
+            >
+              {sort.desc ? (
+                <ArrowDown className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <ArrowUp className="h-4 w-4" aria-hidden="true" />
+              )}
+            </PillButton>
+          )}
+        </div>
+        {mode === "table" && (
+          <PillButton
+            aria-expanded={tool === "columns"}
+            onClick={() => setTool(tool === "columns" ? null : "columns")}
+          >
+            <Columns3 className="h-4 w-4" aria-hidden="true" />
+            Columns
+          </PillButton>
+        )}
+        <div className="flex gap-2 sm:ml-auto">
+          <PillButton onClick={() => file.current?.click()}>
+            <Upload className="h-4 w-4" aria-hidden="true" />
+            Import
+          </PillButton>
+          <PillButton onClick={download} disabled={!shown.length}>
+            <Download className="h-4 w-4" aria-hidden="true" />
+            Export
+          </PillButton>
+          <input
+            ref={file}
+            type="file"
+            accept=".csv,text/csv"
+            aria-label={`Import ${source.plural} from a CSV file`}
+            tabIndex={-1}
+            className="sr-only"
+            onChange={(e) => {
+              const [first] = e.target.files ?? [];
+              e.target.value = "";
+              if (first) void upload(first);
+            }}
+          />
+        </div>
+      </div>
+
+      {tool === "save" && (
+        <Card className="mb-3">
+          <form
+            className="flex max-w-md gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const name = String(
+                new FormData(e.currentTarget).get("name") ?? "",
+              ).trim();
+              if (name) saveView(name);
+            }}
+          >
+            <input
+              name="name"
+              autoFocus
+              maxLength={30}
+              placeholder="Name this view"
+              aria-label="View name"
+              className={`${inputClass} px-4`}
+            />
+            <PillButton solid type="submit">
+              Save
+            </PillButton>
+          </form>
+          <p className="mt-2 text-[12px] text-[var(--c-muted)]">
+            Keeps the filters, sorting, columns and layout you see now.
+          </p>
+        </Card>
+      )}
+
+      {tool === "filter" && (
+        <Card className="mb-3">
+          <ul className="space-y-2">
+            {filters.map((f, i) => (
+              <li key={i}>
+                <FilterRow
+                  fields={fields}
+                  filter={f}
+                  onChange={(next) =>
+                    tune({
+                      filters: filters.map((x, n) => (n === i ? next : x)),
+                    })
+                  }
+                  onRemove={() =>
+                    tune({ filters: filters.filter((_, n) => n !== i) })
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+          <PillButton
+            className="mt-3"
+            onClick={() =>
+              tune({ filters: [...filters, firstFilter(fields[0])] })
+            }
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add a filter
+          </PillButton>
+        </Card>
+      )}
+
+      {tool === "columns" && mode === "table" && (
+        <Card className="mb-3">
+          <ul className="flex flex-wrap gap-x-5 gap-y-1">
+            {fields.slice(1).map((f) => (
+              <li key={f.id}>
+                <label className="flex min-h-9 cursor-pointer items-center gap-2 text-[14px]">
+                  <input
+                    type="checkbox"
+                    checked={!hidden.includes(f.id)}
+                    onChange={(e) =>
+                      tune({
+                        hidden: e.target.checked
+                          ? hidden.filter((x) => x !== f.id)
+                          : [...hidden, f.id],
+                      })
+                    }
+                    className="h-4 w-4 accent-[var(--c-dark)]"
+                  />
+                  {f.label}
+                </label>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      <p className="sr-only" role="status">
+        {shown.length} {shown.length === 1 ? source.single : source.plural}
+      </p>
+
+      {mode === "board" && boardField ? (
+        <Board
+          source={source}
+          boardField={boardField}
+          rows={shown}
+          limit={limit}
+          change={change}
+          open={open}
+          add={add}
+          card={card}
+          narrowed={Boolean(query || filters.length)}
+        />
+      ) : (
+        <Card>
+          {chosen.length > 0 && (
+            <div className="mb-3 flex flex-wrap items-center gap-2 rounded-[calc(var(--c-r)*0.6)] bg-[var(--c-hi)] p-2 text-[var(--c-hi-ink)]">
+              <p className="px-2 text-[13px] font-semibold">
+                {chosen.length} selected
+              </p>
+              {boardField && (
+                <select
+                  aria-label={`Change ${boardField.label.toLowerCase()} for the selected ${source.plural}`}
+                  value=""
+                  onChange={(e) => {
+                    const to = e.target.value;
+                    const label = choicesOf(boardField).find(
+                      (c) => c.value === to,
+                    )?.label;
+                    change(
+                      (s) =>
+                        chosen.reduce(
+                          (n, id) => source.set(n, id, boardField, to),
+                          s,
+                        ),
+                      `Moved ${chosen.length} to ${label}`,
+                    );
+                    setPicked([]);
+                  }}
+                  className={`${inputClass} !w-auto px-4`}
+                >
+                  <option value="">
+                    Change {boardField.label.toLowerCase()}
+                  </option>
+                  {choicesOf(boardField).map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <PillButton onClick={() => remove(chosen)}>
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                Delete
+              </PillButton>
+              <PillButton onClick={() => setPicked([])}>Clear</PillButton>
+            </div>
+          )}
+          <div className="relative overflow-x-auto">
+            <table className="w-full text-left text-[14px]">
+              <thead className="text-[12px] text-[var(--c-muted)]">
+                <tr>
+                  <th className="w-9 pb-2">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select all ${source.plural}`}
+                      checked={
+                        shown.length > 0 && chosen.length === shown.length
+                      }
+                      onChange={(e) =>
+                        setPicked(
+                          e.target.checked ? shown.map((r) => r.id) : [],
+                        )
+                      }
+                      className="h-4 w-4 accent-[var(--c-dark)]"
+                    />
+                  </th>
+                  {columns.map((f) => (
+                    <th
+                      key={f.id}
+                      aria-sort={
+                        sort?.field !== f.id
+                          ? undefined
+                          : sort.desc
+                            ? "descending"
+                            : "ascending"
+                      }
+                      className="whitespace-nowrap pb-2 pr-3 font-medium"
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          tune({
+                            sort: {
+                              field: f.id,
+                              desc: sort?.field === f.id && !sort.desc,
+                            },
+                          })
+                        }
+                        className="min-h-8 px-2 hover:text-[var(--c-ink)] focus-visible:outline-2 focus-visible:outline-[var(--c-ink)]"
+                      >
+                        {f.label}
+                        {sort?.field === f.id && (
+                          <span aria-hidden="true">
+                            {sort.desc ? " ↓" : " ↑"}
+                          </span>
+                        )}
+                      </button>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--c-line)]">
+                {shown.slice(0, limit).map((row) => {
+                  const title = titleOf(source, row);
+                  return (
+                    <tr key={row.id}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${title}`}
+                          checked={picked.includes(row.id)}
+                          onChange={(e) =>
+                            setPicked((p) =>
+                              e.target.checked
+                                ? [...p, row.id]
+                                : p.filter((x) => x !== row.id),
+                            )
+                          }
+                          className="h-4 w-4 accent-[var(--c-dark)]"
+                        />
+                      </td>
+                      {columns.map((f, i) =>
+                        i === 0 ? (
+                          <td key={f.id} className="py-1.5 pr-3">
+                            <button
+                              type="button"
+                              onClick={() => open(row.id)}
+                              className="min-h-9 max-w-[240px] truncate px-2 text-left font-semibold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--c-ink)]"
+                            >
+                              {title}
+                            </button>
+                          </td>
+                        ) : (
+                          <td
+                            key={f.id}
+                            className={`py-1.5 pr-3 ${WIDTH[f.type]}`}
+                          >
+                            <FieldInput
+                              plain
+                              field={f}
+                              label={`${f.label} for ${title}`}
+                              value={source.get(row, f.id)}
+                              onSave={(v) =>
+                                change((s) => source.set(s, row.id, f, v))
+                              }
+                            />
+                          </td>
+                        ),
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {!shown.length && (
+            <p className="py-8 text-center text-[14px] text-[var(--c-muted)]">
+              {source.rows.length
+                ? `No ${source.plural} match.`
+                : `No ${source.plural} yet.`}
+            </p>
+          )}
+          <PillButton className="mt-3" onClick={() => add()}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add {source.single}
+          </PillButton>
+        </Card>
+      )}
+      {shown.length > limit && (
+        <div className="mt-3 text-center">
+          <PillButton onClick={() => setLimit((n) => n + PAGE)}>
+            Show more
+          </PillButton>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const WIDTH: Record<FieldDef["type"], string> = {
+  text: "min-w-[190px]",
+  number: "min-w-[90px]",
+  money: "min-w-[110px]",
+  date: "min-w-[150px]",
+  choice: "min-w-[180px]",
+  yesno: "min-w-[90px]",
+};
+
+export const firstFilter = (field: FieldDef): Filter => ({
+  field: field.id,
+  op: opsFor(field.type)[0],
+  value: field.type === "yesno" ? "true" : "",
+});
+
+/** One "field, comparison, value" line. Also used for the condition of an automation. */
+export function FilterRow({
+  fields,
+  filter,
+  onChange,
+  onRemove,
+}: {
+  fields: FieldDef[];
+  filter: Filter;
+  onChange: (filter: Filter) => void;
+  onRemove: () => void;
+}) {
+  const field = fields.find((f) => f.id === filter.field) ?? fields[0];
+  const select = `${inputClass} px-3 sm:!w-auto`;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <select
+        aria-label="Field"
+        value={field.id}
+        onChange={(e) => {
+          const next = fields.find((f) => f.id === e.target.value);
+          if (next) onChange(firstFilter(next));
+        }}
+        className={select}
+      >
+        {fields.map((f) => (
+          <option key={f.id} value={f.id}>
+            {f.label}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Comparison"
+        value={filter.op}
+        onChange={(e) =>
+          onChange({ ...filter, op: e.target.value as Filter["op"] })
+        }
+        className={select}
+      >
+        {opsFor(field.type).map((op) => (
+          <option key={op} value={op}>
+            {opLabel(op, field.type)}
+          </option>
+        ))}
+      </select>
+      {filter.op !== "empty" && filter.op !== "filled" && (
+        <div className="min-w-0 flex-1 sm:max-w-[240px]">
+          {field.type === "yesno" || field.type === "choice" ? (
+            <select
+              aria-label="Value"
+              value={filter.value}
+              onChange={(e) => onChange({ ...filter, value: e.target.value })}
+              className={`${inputClass} px-3`}
+            >
+              {field.type === "yesno" ? (
+                <>
+                  <option value="true">Yes</option>
+                  <option value="false">No</option>
+                </>
+              ) : (
+                <>
+                  <option value="">Pick one</option>
+                  {choicesOf(field).map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </>
+              )}
+            </select>
+          ) : (
+            <input
+              aria-label="Value"
+              type={
+                field.type === "date"
+                  ? "date"
+                  : field.type === "text"
+                    ? "text"
+                    : "number"
+              }
+              step="any"
+              value={filter.value}
+              onChange={(e) => onChange({ ...filter, value: e.target.value })}
+              className={`${inputClass} px-3`}
+            />
+          )}
+        </div>
+      )}
+      <PillButton
+        aria-label={`Remove the ${field.label} filter`}
+        className="!px-3"
+        onClick={onRemove}
+      >
+        <X className="h-4 w-4" aria-hidden="true" />
+      </PillButton>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------- Board */
+
+function Board<T extends { id: string }>({
+  source,
+  boardField,
+  rows,
+  limit,
+  change,
+  open,
+  add,
+  card,
+  narrowed,
+}: {
+  source: ListSource<T>;
+  boardField: FieldDef;
+  rows: T[];
+  limit: number;
+  change: (fn: (s: CrmState) => CrmState, notice?: string) => void;
+  open: (id: string) => void;
+  add: (column?: string) => void;
+  card: (row: T) => ReactNode;
+  narrowed: boolean;
+}) {
+  const reduced = useReducedMotion();
+  const [over, setOver] = useState<string | null>(null);
+  const [status, setStatus] = useState("");
+  const dragId = useRef<string | null>(null);
+
+  const choices = choicesOf(boardField);
+  const at = (row: T) => String(source.get(row, boardField.id) ?? "");
+  const loose = rows.filter((r) => !choices.some((c) => c.value === at(r)));
+  const columns = loose.length
+    ? [{ value: "", label: `No ${boardField.label.toLowerCase()}` }, ...choices]
+    : choices;
+  const money = source.fields.find((f) => f.type === "money");
+
+  const move = (id: string, to: string) =>
+    change((s) => source.set(s, id, boardField, to || undefined));
+
+  function shift(row: T, by: number) {
+    const next = choices[choices.findIndex((c) => c.value === at(row)) + by];
+    if (!next) return;
+    move(row.id, next.value);
+    setStatus(`${titleOf(source, row)} moved to ${next.label}`);
+    // The card is redrawn in its new column, so give it focus again
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        document.getElementById(`card-${row.id}`)?.focus(),
+      ),
+    );
+  }
+
+  return (
+    <>
+      <p className="sr-only" role="status">
+        {status}
+      </p>
+      <p className="mb-2 hidden text-[12px] text-[var(--c-muted)] lg:block">
+        Drag a card, or focus it and press ← →
+      </p>
+      <div className="relative -mx-1 grid snap-x auto-cols-[minmax(250px,82%)] grid-flow-col gap-3 overflow-x-auto px-1 pb-2 sm:auto-cols-[minmax(230px,1fr)]">
+        {columns.map((c) => {
+          const list = c.value ? rows.filter((r) => at(r) === c.value) : loose;
+          return (
+            <section
+              key={c.value}
+              aria-label={c.label}
+              data-stage={c.value}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setOver(c.value);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node))
+                  setOver(null);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                setOver(null);
+                if (dragId.current) move(dragId.current, c.value);
+                dragId.current = null;
+              }}
+              className={`min-h-[380px] snap-start rounded-[var(--c-r)] p-2 transition-colors ${over === c.value ? "bg-[var(--c-hi)]" : "bg-[color-mix(in_oklab,var(--c-card)_55%,transparent)]"}`}
+            >
+              <h2 className="flex items-center justify-between gap-2 py-1 pl-2 text-[13px] font-semibold">
+                <span className="min-w-0 flex-1 truncate">
+                  {c.label}{" "}
+                  <span className="font-normal text-[var(--c-muted)]">
+                    {list.length}
+                  </span>
+                </span>
+                {money && (
+                  <span className="shrink-0 tabular-nums">
+                    {usdShort(
+                      list.reduce(
+                        (n, r) => n + Number(source.get(r, money.id) ?? 0),
+                        0,
+                      ),
+                    )}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  aria-label={`Add ${source.single} to ${c.label}`}
+                  title={`Add ${source.single}`}
+                  onClick={() => add(c.value || undefined)}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-[var(--c-card)] focus-visible:outline-2 focus-visible:outline-[var(--c-ink)]"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </h2>
+              <ul className="space-y-2">
+                {list.slice(0, limit).map((row) => (
+                  <motion.li
+                    key={row.id}
+                    layout={!reduced}
+                    layoutId={reduced ? undefined : `card-${row.id}`}
+                    initial={{ opacity: 0, scale: 0.96 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ type: "spring", stiffness: 420, damping: 36 }}
+                  >
+                    <div
+                      id={`card-${row.id}`}
+                      role="button"
+                      tabIndex={0}
+                      draggable
+                      onDragStart={(e) => {
+                        dragId.current = row.id;
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/plain", row.id);
+                      }}
+                      onDragEnd={() => setOver(null)}
+                      onClick={() => open(row.id)}
+                      onKeyDown={(e) => {
+                        const by =
+                          e.key === "ArrowRight"
+                            ? 1
+                            : e.key === "ArrowLeft"
+                              ? -1
+                              : 0;
+                        if (!by && e.key !== "Enter" && e.key !== " ") return;
+                        e.preventDefault();
+                        if (by) shift(row, by);
+                        else open(row.id);
+                      }}
+                      className="cursor-grab rounded-[calc(var(--c-r)*0.8)] bg-[var(--c-card)] p-3.5 transition-shadow hover:shadow-[0_10px_24px_-14px_rgba(0,0,0,0.4)] active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--c-ink)]"
+                    >
+                      {card(row)}
+                    </div>
+                  </motion.li>
+                ))}
+              </ul>
+              {!list.length && (
+                <p className="px-2 py-6 text-center text-[13px] text-[var(--c-muted)]">
+                  {narrowed ? "No match" : "Drop a card here"}
+                </p>
+              )}
+            </section>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+/** The card for records other than people: title, then the filled-in fields. */
+export function RecordCard<T extends { id: string }>({
+  source,
+  row,
+}: {
+  source: ListSource<T>;
+  row: T;
+}) {
+  const lines = source.fields
+    .slice(1)
+    .filter((f) => f.id !== source.boardField?.id)
+    .map((f) => ({ f, text: formatValue(f, source.get(row, f.id)) }))
+    .filter((l) => l.text)
+    .slice(0, 4);
+  return (
+    <>
+      <p className="text-[14px] font-semibold leading-snug">
+        {titleOf(source, row)}
+      </p>
+      <dl className="mt-2 space-y-1 text-[12px]">
+        {lines.map(({ f, text }) => (
+          <div key={f.id} className="flex justify-between gap-3">
+            <dt className="shrink-0 text-[var(--c-muted)]">{cap(f.label)}</dt>
+            <dd className="min-w-0 truncate font-medium">{text}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
+}

@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import { motion } from "motion/react";
 import {
   ArrowUpRight,
   CalendarDays,
   Check,
-  Mail,
+  ListTodo,
   MessageSquare,
   Phone,
   Play,
@@ -14,13 +14,20 @@ import {
   Send,
 } from "lucide-react";
 import { toGhlContact, toGhlOpportunity } from "@/lib/ghl";
+import { DealFields, StagePath } from "./panels";
+import { RecordCard, RecordList } from "./record-list";
 import { RevenueChart } from "./revenue-chart";
+import { dealSource, objectSource } from "./sources";
+import { ago, day, say } from "./store";
+import { TaskCheck } from "./tasks-view";
+import { Workflows } from "./workflows";
 import {
   Avatar,
   Card,
   CountUp,
   PillButton,
   Score,
+  inputClass,
   lastMessage,
   needsReply,
 } from "./ui";
@@ -29,47 +36,62 @@ import {
   usdShort,
   type CrmConfig,
   type CrmDeal,
-  type MessageRole,
+  type CrmState,
+  type FieldValues,
+  type ObjectDef,
 } from "./types";
 
 export type CrmView =
   | "overview"
   | "pipeline"
   | "contacts"
+  | "tasks"
   | "inbox"
   | "calendar"
   | "automations"
-  | "connections";
+  | "connections"
+  | "settings"
+  | `object:${string}`;
 
 /** Everything a screen may need. Config is only read, never written. */
 export interface ViewProps {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   config: CrmConfig<any>;
+  state: CrmState;
   deals: CrmDeal[];
   selected: CrmDeal | null;
   select: (id: string) => void;
   openDeal: (id: string) => void;
+  openRecord: (id: string) => void;
+  /** Opens the form for a new record. `scope` is "deals" or an object id. */
+  openNew: (scope: string, values?: FieldValues) => void;
   go: (view: CrmView) => void;
-  move: (id: string, stage: string) => void;
-  say: (id: string, role: MessageRole, text: string) => void;
+  /** Changes the data. With a notice, people see it and can undo. */
+  change: (fn: (s: CrmState) => CrmState, notice?: string) => void;
+  notify: (text: string) => void;
   addSample: () => void;
+  reset: () => void;
 }
 
-const inputClass =
-  "min-h-10 w-full rounded-[var(--c-p)] border border-[var(--c-line)] bg-[var(--c-card)] text-[14px] text-[var(--c-ink)] placeholder:text-[var(--c-muted)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--c-ink)]";
-
-const stageLabel = (config: ViewProps["config"], id: string) =>
-  config.stages.find((s) => s.id === id)?.label ?? id;
+const dealAge = (deal: CrmDeal) =>
+  deal.createdAt ? ago(deal.createdAt) : deal.age;
 
 /* ---------------------------------------------------------------- Overview */
 
-export function Overview({ config, deals, openDeal, go, select }: ViewProps) {
-  const [done, setDone] = useState<string[]>([]);
-  const last = config.stages[config.stages.length - 1].id;
+export function Overview({
+  config,
+  state,
+  deals,
+  openDeal,
+  go,
+  select,
+  change,
+}: ViewProps) {
+  const last = state.stages[state.stages.length - 1].id;
   const total = deals.reduce((s, d) => s + d.value, 0);
   const weighted = deals.reduce(
     (s, d) =>
-      s + d.value * (config.stages.find((x) => x.id === d.stage)?.odds ?? 0),
+      s + d.value * (state.stages.find((x) => x.id === d.stage)?.odds ?? 0),
     0,
   );
   const reached = deals.filter((d) => d.stage === last).length;
@@ -95,7 +117,7 @@ export function Overview({ config, deals, openDeal, go, select }: ViewProps) {
       view: "pipeline" as const,
     },
     {
-      label: stageLabel(config, last),
+      label: state.stages[state.stages.length - 1].label,
       value: deals.length ? (reached / deals.length) * 100 : 0,
       format: (n: number) => `${Math.round(n)}%`,
       note: `${reached} of ${deals.length} ${config.people}`,
@@ -112,30 +134,11 @@ export function Overview({ config, deals, openDeal, go, select }: ViewProps) {
     },
   ];
 
-  const tasks = useMemo(
-    () =>
-      [...deals]
-        .sort(
-          (a, b) =>
-            Number(needsReply(b)) - Number(needsReply(a)) || b.score - a.score,
-        )
-        .slice(0, 6)
-        .map((d) => ({
-          id: d.id,
-          title: needsReply(d)
-            ? `Reply to ${d.name}`
-            : d.slot
-              ? `Prepare for ${d.name}`
-              : `Follow up with ${d.name}`,
-          note: d.slot ?? d.title,
-          icon: needsReply(d) ? MessageSquare : d.slot ? CalendarDays : Phone,
-        })),
-    [deals],
-  );
-  const open = tasks.filter((t) => !done.includes(t.id)).length;
+  const due = state.tasks.filter((t) => t.due && t.due <= day());
+  const open = due.filter((t) => !t.done).length;
   const max = Math.max(
     1,
-    ...config.stages.map((s) =>
+    ...state.stages.map((s) =>
       deals.filter((d) => d.stage === s.id).reduce((n, d) => n + d.value, 0),
     ),
   );
@@ -174,62 +177,63 @@ export function Overview({ config, deals, openDeal, go, select }: ViewProps) {
 
       <div className="grid gap-3 lg:grid-cols-[1.9fr_1fr]">
         <RevenueChart monthly={config.monthly} target={config.monthlyTarget} />
-        <Card title="Today" note={`${open} to go`}>
+        <Card
+          title="Today"
+          note={`${open} to go`}
+          action={
+            <PillButton onClick={() => go("tasks")}>All tasks</PillButton>
+          }
+        >
           <ul className="space-y-1">
-            {tasks.map((t) => {
-              const checked = done.includes(t.id);
+            {due.slice(0, 6).map((t) => {
+              const deal = deals.find((d) => d.id === t.dealId);
+              const Icon = !deal
+                ? ListTodo
+                : needsReply(deal)
+                  ? MessageSquare
+                  : deal.slot
+                    ? CalendarDays
+                    : Phone;
               return (
                 <li key={t.id} className="flex items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => openDeal(t.id)}
+                    onClick={() => (deal ? openDeal(deal.id) : go("tasks"))}
                     className="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-[var(--c-ink)]"
                   >
                     <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--c-hi)] text-[var(--c-hi-ink)]">
-                      <t.icon className="h-4 w-4" aria-hidden="true" />
+                      <Icon className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <span className="min-w-0">
                       <span
-                        className={`block truncate text-[14px] font-medium ${checked ? "text-[var(--c-muted)] line-through" : ""}`}
+                        className={`block truncate text-[14px] font-medium ${t.done ? "text-[var(--c-muted)] line-through" : ""}`}
                       >
                         {t.title}
                       </span>
-                      <span className="block truncate text-[12px] text-[var(--c-muted)]">
-                        {t.note}
-                      </span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={checked}
-                    aria-label={`Mark done: ${t.title}`}
-                    onClick={() =>
-                      setDone((p) =>
-                        checked ? p.filter((x) => x !== t.id) : [...p, t.id],
-                      )
-                    }
-                    className="flex h-10 w-8 shrink-0 items-center justify-center focus-visible:outline-2 focus-visible:outline-[var(--c-ink)]"
-                  >
-                    <span
-                      className={`flex h-5 w-5 items-center justify-center rounded-full border transition-colors ${checked ? "border-transparent bg-[var(--c-dark)] text-[var(--c-dark-ink)]" : "border-[var(--c-muted)]"}`}
-                    >
-                      {checked && (
-                        <Check className="h-3 w-3" aria-hidden="true" />
+                      {deal && (
+                        <span className="block truncate text-[12px] text-[var(--c-muted)]">
+                          {deal.slot ?? deal.title}
+                        </span>
                       )}
                     </span>
                   </button>
+                  <TaskCheck task={t} change={change} />
                 </li>
               );
             })}
           </ul>
+          {!due.length && (
+            <p className="py-6 text-center text-[14px] text-[var(--c-muted)]">
+              Nothing due today.
+            </p>
+          )}
         </Card>
       </div>
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         <Card title="Pipeline by stage" note={usdShort(total)}>
           <ul className="space-y-3">
-            {config.stages.map((s) => {
+            {state.stages.map((s) => {
               const list = deals.filter((d) => d.stage === s.id);
               const sum = list.reduce((n, d) => n + d.value, 0);
               return (
@@ -298,7 +302,7 @@ export function Overview({ config, deals, openDeal, go, select }: ViewProps) {
                     <span className="flex justify-between gap-2 text-[14px] font-medium">
                       <span className="truncate">{d.name}</span>
                       <span className="shrink-0 text-[12px] font-normal text-[var(--c-muted)]">
-                        {d.age}
+                        {dealAge(d)}
                       </span>
                     </span>
                     <span className="block truncate text-[12px] text-[var(--c-muted)]">
@@ -317,319 +321,75 @@ export function Overview({ config, deals, openDeal, go, select }: ViewProps) {
 
 /* ---------------------------------------------------------------- Pipeline */
 
-export function Pipeline({
-  config,
-  deals,
-  selected,
-  openDeal,
-  move,
-}: ViewProps) {
-  const reduced = useReducedMotion();
-  const [mode, setMode] = useState<"board" | "list">("board");
-  const [query, setQuery] = useState("");
-  const [owner, setOwner] = useState("");
-  const [over, setOver] = useState<string | null>(null);
-  const [status, setStatus] = useState("");
-  const dragId = useRef<string | null>(null);
-
-  const owners = [...new Set(deals.map((d) => d.owner))];
-  const shown = deals.filter(
-    (d) =>
-      (!owner || d.owner === owner) &&
-      `${d.name} ${d.company ?? ""} ${d.title}`
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
-
-  function shift(deal: CrmDeal, by: number) {
-    const i = config.stages.findIndex((s) => s.id === deal.stage);
-    const next = config.stages[i + by];
-    if (!next) return;
-    move(deal.id, next.id);
-    setStatus(`${deal.name} moved to ${next.label}`);
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() =>
-        document.getElementById(`deal-${deal.id}`)?.focus(),
-      ),
-    );
-  }
-
+export function Pipeline(props: ViewProps) {
+  const { config, state, change, notify, openDeal, openNew } = props;
   return (
-    <div>
-      <p className="sr-only" role="status">
-        {status}
-      </p>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-72">
-          <Search
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--c-muted)]"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search deals"
-            aria-label="Search deals"
-            className={`${inputClass} pl-10 pr-4`}
-          />
-        </div>
-        <select
-          aria-label="Filter by owner"
-          value={owner}
-          onChange={(e) => setOwner(e.target.value)}
-          className={`${inputClass} !w-auto max-w-[60vw] px-4`}
-        >
-          <option value="">Everyone</option>
-          {owners.map((o) => (
-            <option key={o}>{o}</option>
-          ))}
-        </select>
-        <div className="flex rounded-[var(--c-p)] bg-[var(--c-card)] p-1">
-          {(["board", "list"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={mode === m}
-              onClick={() => setMode(m)}
-              className={`min-h-8 rounded-[var(--c-p)] px-3.5 text-[13px] font-semibold capitalize focus-visible:outline-2 focus-visible:outline-[var(--c-ink)] ${mode === m ? "bg-[var(--c-dark)] text-[var(--c-dark-ink)]" : ""}`}
-            >
-              {m}
-            </button>
-          ))}
-        </div>
-        <p className="hidden flex-1 text-right text-[12px] text-[var(--c-muted)] xl:block">
-          Drag a card, or focus it and press ← →
-        </p>
-      </div>
+    <RecordList
+      source={dealSource(state, config)}
+      state={state}
+      change={change}
+      notify={notify}
+      open={openDeal}
+      add={(stage) => openNew("deals", stage ? { stage } : {})}
+      card={(d) => <DealCard deal={d} />}
+    />
+  );
+}
 
-      {mode === "board" ? (
-        <div className="relative -mx-1 grid snap-x auto-cols-[minmax(250px,82%)] grid-flow-col gap-3 overflow-x-auto px-1 pb-2 sm:auto-cols-[minmax(230px,1fr)]">
-          {config.stages.map((s) => {
-            const list = shown.filter((d) => d.stage === s.id);
-            return (
-              <section
-                key={s.id}
-                aria-label={s.label}
-                data-stage={s.id}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setOver(s.id);
-                }}
-                onDragLeave={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node))
-                    setOver(null);
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setOver(null);
-                  if (dragId.current) move(dragId.current, s.id);
-                  dragId.current = null;
-                }}
-                className={`min-h-[380px] snap-start rounded-[var(--c-r)] p-2 transition-colors ${over === s.id ? "bg-[var(--c-hi)]" : "bg-[color-mix(in_oklab,var(--c-card)_55%,transparent)]"}`}
-              >
-                <h2 className="flex items-center justify-between gap-2 px-2 py-2 text-[13px] font-semibold">
-                  <span className="truncate">
-                    {s.label}{" "}
-                    <span className="font-normal text-[var(--c-muted)]">
-                      {list.length}
-                    </span>
-                  </span>
-                  <span className="shrink-0 tabular-nums">
-                    {usdShort(list.reduce((n, d) => n + d.value, 0))}
-                  </span>
-                </h2>
-                <ul className="space-y-2">
-                  {list.map((d) => (
-                    <motion.li
-                      key={d.id}
-                      layout={!reduced}
-                      layoutId={reduced ? undefined : `card-${d.id}`}
-                      initial={{ opacity: 0, scale: 0.96 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{
-                        type: "spring",
-                        stiffness: 420,
-                        damping: 36,
-                      }}
-                    >
-                      <div
-                        id={`deal-${d.id}`}
-                        role="button"
-                        tabIndex={0}
-                        draggable
-                        onDragStart={(e) => {
-                          dragId.current = d.id;
-                          e.dataTransfer.effectAllowed = "move";
-                          e.dataTransfer.setData("text/plain", d.id);
-                        }}
-                        onDragEnd={() => setOver(null)}
-                        onClick={() => openDeal(d.id)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            openDeal(d.id);
-                          } else if (e.key === "ArrowRight") {
-                            e.preventDefault();
-                            shift(d, 1);
-                          } else if (e.key === "ArrowLeft") {
-                            e.preventDefault();
-                            shift(d, -1);
-                          }
-                        }}
-                        className={`cursor-grab rounded-[calc(var(--c-r)*0.8)] border bg-[var(--c-card)] p-3.5 transition-shadow hover:shadow-[0_10px_24px_-14px_rgba(0,0,0,0.4)] active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--c-ink)] ${selected?.id === d.id ? "border-[var(--c-chart)]" : "border-transparent"}`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="min-w-0 text-[14px] font-semibold leading-snug">
-                            {d.name}
-                            <span className="mt-0.5 line-clamp-2 block text-[12px] font-normal text-[var(--c-muted)]">
-                              {d.title}
-                            </span>
-                          </p>
-                          <Score score={d.score} />
-                        </div>
-                        <div className="mt-3 flex items-center justify-between gap-2">
-                          <span className="text-[15px] font-semibold tabular-nums">
-                            {usd(d.value)}
-                          </span>
-                          <span className="flex min-w-0 items-center gap-2 text-[12px] text-[var(--c-muted)]">
-                            <span className="truncate">
-                              {d.live ? "Just in" : d.age}
-                            </span>
-                            <Avatar name={d.owner} size={26} />
-                          </span>
-                        </div>
-                      </div>
-                    </motion.li>
-                  ))}
-                </ul>
-                {!list.length && (
-                  <p className="px-2 py-6 text-center text-[13px] text-[var(--c-muted)]">
-                    {query || owner ? "No match" : "Drop a card here"}
-                  </p>
-                )}
-              </section>
-            );
-          })}
-        </div>
-      ) : (
-        <Card>
-          <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-[14px]">
-              <thead className="text-[12px] text-[var(--c-muted)]">
-                <tr>
-                  {["Name", "Interested in", "Stage", "Score", "Owner"].map(
-                    (h) => (
-                      <th key={h} className="pb-3 pr-4 font-medium">
-                        {h}
-                      </th>
-                    ),
-                  )}
-                  <th className="pb-3 text-right font-medium">Value</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--c-line)]">
-                {shown.map((d) => (
-                  <tr key={d.id}>
-                    <td className="py-2.5 pr-4">
-                      <button
-                        type="button"
-                        onClick={() => openDeal(d.id)}
-                        className="min-h-8 font-semibold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--c-ink)]"
-                      >
-                        {d.name}
-                      </button>
-                    </td>
-                    <td className="py-2.5 pr-4 text-[var(--c-muted)]">
-                      {d.title}
-                    </td>
-                    <td className="py-2.5 pr-4">
-                      {stageLabel(config, d.stage)}
-                    </td>
-                    <td className="py-2.5 pr-4">
-                      <Score score={d.score} />
-                    </td>
-                    <td className="py-2.5 pr-4">{d.owner}</td>
-                    <td className="py-2.5 text-right font-semibold tabular-nums">
-                      {usd(d.value)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!shown.length && (
-              <p className="py-8 text-center text-[14px] text-[var(--c-muted)]">
-                No deals match.
-              </p>
-            )}
-          </div>
-        </Card>
-      )}
-    </div>
+function DealCard({ deal }: { deal: CrmDeal }) {
+  return (
+    <>
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 break-words text-[14px] font-semibold leading-snug">
+          {deal.name}
+          <span className="mt-0.5 line-clamp-2 block text-[12px] font-normal text-[var(--c-muted)]">
+            {deal.title}
+          </span>
+        </p>
+        <Score score={deal.score} />
+      </div>
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <span className="text-[15px] font-semibold tabular-nums">
+          {usd(deal.value)}
+        </span>
+        <span className="flex min-w-0 items-center gap-2 text-[12px] text-[var(--c-muted)]">
+          <span className="truncate">{dealAge(deal)}</span>
+          {deal.owner && <Avatar name={deal.owner} size={26} />}
+        </span>
+      </div>
+    </>
+  );
+}
+
+/** Any record type other than people */
+export function Records({
+  object,
+  ...props
+}: ViewProps & { object: ObjectDef }) {
+  const { config, state, change, notify, openRecord, openNew } = props;
+  const source = objectSource(state, config, object);
+  return (
+    <RecordList
+      source={source}
+      state={state}
+      change={change}
+      notify={notify}
+      open={openRecord}
+      add={(column) =>
+        openNew(
+          object.id,
+          column && source.boardField ? { [source.boardField.id]: column } : {},
+        )
+      }
+      card={(r) => <RecordCard source={source} row={r} />}
+    />
   );
 }
 
 /* ---------------------------------------------------------------- Contacts */
 
-export function StagePath({
-  config,
-  deal,
-  move,
-}: Pick<ViewProps, "config" | "move"> & { deal: CrmDeal }) {
-  const at = config.stages.findIndex((s) => s.id === deal.stage);
-  return (
-    <div role="group" aria-label="Stage" className="flex flex-col gap-1.5">
-      {config.stages.map((s, i) => (
-        <button
-          key={s.id}
-          type="button"
-          aria-pressed={i === at}
-          onClick={() => move(deal.id, s.id)}
-          className={`flex min-h-10 items-center justify-between gap-3 rounded-[calc(var(--c-r)*0.6)] px-3.5 text-left text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--c-ink)] ${
-            i === at
-              ? "bg-[var(--c-dark)] text-[var(--c-dark-ink)]"
-              : i < at
-                ? "bg-[var(--c-hi)] text-[var(--c-hi-ink)]"
-                : "bg-[var(--c-bg)] text-[var(--c-ink)]"
-          }`}
-        >
-          {s.label}
-          {i <= at && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-export function Fields({ deal }: { deal: CrmDeal }) {
-  const rows = [
-    ...(deal.company ? [{ label: "Company", value: deal.company }] : []),
-    ...(deal.email ? [{ label: "Email", value: deal.email }] : []),
-    ...(deal.phone ? [{ label: "Phone", value: deal.phone }] : []),
-    ...deal.fields,
-    { label: "Source", value: deal.source },
-    { label: "Owner", value: deal.owner },
-    ...(deal.slot ? [{ label: "Time", value: deal.slot }] : []),
-  ];
-  return (
-    <dl className="divide-y divide-[var(--c-line)]">
-      {rows.map((r) => (
-        <div
-          key={r.label}
-          className="flex items-baseline justify-between gap-4 py-2.5 text-[14px]"
-        >
-          <dt className="shrink-0 text-[var(--c-muted)]">{r.label}</dt>
-          <dd className="min-w-0 break-words text-right font-medium">
-            {r.value}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 export function Contacts(props: ViewProps) {
-  const { config, deals, selected, select, go, move } = props;
+  const { config, state, deals, selected, select, go, change } = props;
   const [query, setQuery] = useState("");
   const shown = deals.filter((d) =>
     `${d.name} ${d.company ?? ""} ${d.email ?? ""}`
@@ -671,10 +431,16 @@ export function Contacts(props: ViewProps) {
         )}
       </Card>
 
+      {!selected && <NoPeople {...props} />}
       {selected && (
         <>
           <Card title="Details">
-            <Fields deal={selected} />
+            <DealFields
+              config={config}
+              state={state}
+              change={change}
+              deal={selected}
+            />
           </Card>
           <div className="space-y-3">
             <section className="rounded-[var(--c-r)] bg-[var(--c-hi)] p-5 text-center text-[var(--c-hi-ink)]">
@@ -702,12 +468,25 @@ export function Contacts(props: ViewProps) {
               </PillButton>
             </section>
             <Card title="Stage">
-              <StagePath config={config} deal={selected} move={move} />
+              <StagePath state={state} deal={selected} change={change} />
             </Card>
           </div>
         </>
       )}
     </div>
+  );
+}
+
+function NoPeople({ config, openNew }: Pick<ViewProps, "config" | "openNew">) {
+  return (
+    <Card>
+      <p className="text-[14px] text-[var(--c-muted)]">
+        No {config.people} yet.
+      </p>
+      <PillButton solid className="mt-3" onClick={() => openNew("deals")}>
+        Add {config.person}
+      </PillButton>
+    </Card>
   );
 }
 
@@ -755,7 +534,8 @@ export function Inbox({
   selected,
   select,
   openDeal,
-  say,
+  openNew,
+  change,
 }: ViewProps) {
   const [draft, setDraft] = useState("");
   const [typingFor, setTypingFor] = useState<string | null>(null);
@@ -777,17 +557,17 @@ export function Inbox({
 
   function ask(deal: CrmDeal, text: string, reply: string) {
     if (typingFor) return;
-    say(deal.id, "in", text);
+    change((s) => say(s, deal.id, "in", text));
     setTypingFor(deal.id);
     timer.current = window.setTimeout(() => {
-      say(deal.id, "auto", reply);
+      change((s) => say(s, deal.id, "auto", reply));
       setTypingFor(null);
     }, 1100);
   }
 
   function send() {
     if (!selected || !draft.trim()) return;
-    say(selected.id, "out", draft.trim());
+    change((s) => say(s, selected.id, "out", draft.trim()));
     setDraft("");
   }
 
@@ -806,6 +586,7 @@ export function Inbox({
           ))}
         </ul>
       </Card>
+      {!selected && <NoPeople config={config} openNew={openNew} />}
       {selected && (
         <Card className="flex min-h-[560px] flex-col">
           <div className="flex items-center justify-between gap-3 border-b border-[var(--c-line)] pb-4">
@@ -1050,7 +831,8 @@ function SlotRow({
 
 /* ------------------------------------------------------------- Automations */
 
-export function Automations({ config, addSample }: ViewProps) {
+export function Automations(props: ViewProps) {
+  const { config, addSample } = props;
   const [step, setStep] = useState(-1);
   const running = step >= 0 && step < config.steps.length;
 
@@ -1061,75 +843,78 @@ export function Automations({ config, addSample }: ViewProps) {
   }, [running, step]);
 
   return (
-    <Card
-      title="When a new lead comes in"
-      action={
-        <PillButton
-          solid
-          disabled={running}
-          onClick={() => {
-            setStep(0);
-            addSample();
-          }}
-        >
-          <Play className="h-4 w-4" aria-hidden="true" />
-          {running ? "Running" : "Run a test lead"}
-        </PillButton>
-      }
-    >
-      <ol className="relative">
-        {config.steps.map((s, i) => {
-          const passed = step > i;
-          const now = step === i;
-          return (
-            <li key={s.title} className="relative flex gap-4 pb-6 last:pb-0">
-              {i < config.steps.length - 1 && (
-                <span
-                  aria-hidden="true"
-                  className="absolute left-[19px] top-10 h-[calc(100%-2.5rem)] w-0.5 overflow-hidden bg-[var(--c-line)]"
-                >
+    <div className="grid items-start gap-3 xl:grid-cols-2">
+      <Workflows {...props} />
+      <Card
+        title="From the form to the calendar"
+        action={
+          <PillButton
+            solid
+            disabled={running}
+            onClick={() => {
+              setStep(0);
+              addSample();
+            }}
+          >
+            <Play className="h-4 w-4" aria-hidden="true" />
+            {running ? "Running" : "Run a test lead"}
+          </PillButton>
+        }
+      >
+        <ol className="relative">
+          {config.steps.map((s, i) => {
+            const passed = step > i;
+            const now = step === i;
+            return (
+              <li key={s.title} className="relative flex gap-4 pb-6 last:pb-0">
+                {i < config.steps.length - 1 && (
                   <span
-                    className={`block h-full w-full origin-top bg-[var(--c-chart)] transition-transform duration-500 ${passed ? "scale-y-100" : "scale-y-0"}`}
-                  />
-                </span>
-              )}
-              <span
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[14px] font-semibold transition-colors duration-300 ${passed ? "bg-[var(--c-dark)] text-[var(--c-dark-ink)]" : now ? "bg-[var(--c-a)] text-[var(--c-a-ink)]" : "bg-[var(--c-bg)]"}`}
-              >
-                {passed ? (
-                  <Check className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  i + 1
+                    aria-hidden="true"
+                    className="absolute left-[19px] top-10 h-[calc(100%-2.5rem)] w-0.5 overflow-hidden bg-[var(--c-line)]"
+                  >
+                    <span
+                      className={`block h-full w-full origin-top bg-[var(--c-chart)] transition-transform duration-500 ${passed ? "scale-y-100" : "scale-y-0"}`}
+                    />
+                  </span>
                 )}
-              </span>
-              <div className="pt-1.5">
-                <h3 className="text-[15px] font-semibold">{s.title}</h3>
-                <p className="mt-1 max-w-xl text-[14px] leading-relaxed text-[var(--c-muted)]">
-                  {s.detail}
-                </p>
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-      <p className="mt-6 text-[13px] text-[var(--c-muted)]" role="status">
-        {step >= config.steps.length
-          ? "Done. The test lead is in the pipeline."
-          : "This is a demo. No text messages or emails are sent."}
-      </p>
-    </Card>
+                <span
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[14px] font-semibold transition-colors duration-300 ${passed ? "bg-[var(--c-dark)] text-[var(--c-dark-ink)]" : now ? "bg-[var(--c-a)] text-[var(--c-a-ink)]" : "bg-[var(--c-bg)]"}`}
+                >
+                  {passed ? (
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    i + 1
+                  )}
+                </span>
+                <div className="pt-1.5">
+                  <h3 className="text-[15px] font-semibold">{s.title}</h3>
+                  <p className="mt-1 max-w-xl text-[14px] leading-relaxed text-[var(--c-muted)]">
+                    {s.detail}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+        <p className="mt-6 text-[13px] text-[var(--c-muted)]" role="status">
+          {step >= config.steps.length
+            ? "Done. The test lead is in the pipeline."
+            : "This is a demo. No text messages or emails are sent."}
+        </p>
+      </Card>
+    </div>
   );
 }
 
 /* ------------------------------------------------------------- Connections */
 
-export function Connections({ config, deals, selected }: ViewProps) {
+export function Connections({ state, deals, selected }: ViewProps) {
   const deal = selected ?? deals[0];
   const target = {
     locationId: "YOUR_LOCATION_ID",
     pipelineId: "YOUR_PIPELINE_ID",
     stageIds: Object.fromEntries(
-      config.stages.map((s) => [s.id, `STAGE_ID: ${s.label}`]),
+      state.stages.map((s) => [s.id, `STAGE_ID: ${s.label}`]),
     ),
   };
   return (
@@ -1145,7 +930,7 @@ export function Connections({ config, deals, selected }: ViewProps) {
         </p>
         <h3 className="mb-2 mt-5 text-[14px] font-semibold">Stage match</h3>
         <ul className="divide-y divide-[var(--c-line)] text-[14px]">
-          {config.stages.map((s) => (
+          {state.stages.map((s) => (
             <li key={s.id} className="flex justify-between gap-3 py-2.5">
               <span className="font-medium">{s.label}</span>
               <span className="text-[var(--c-muted)]">
@@ -1172,62 +957,6 @@ export function Connections({ config, deals, selected }: ViewProps) {
           </pre>
         </Card>
       )}
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------- Deal panel */
-
-export function DealPanel({
-  deal,
-  config,
-  move,
-  close,
-  openInbox,
-}: Pick<ViewProps, "config" | "move"> & {
-  deal: CrmDeal;
-  close: () => void;
-  openInbox: () => void;
-}) {
-  return (
-    <div className="p-5 sm:p-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <Avatar name={deal.name} size={52} />
-          <div className="min-w-0">
-            <h2
-              id="crm-deal-title"
-              className="font-[family-name:var(--c-head)] text-[1.5rem] leading-tight"
-            >
-              {deal.name}
-            </h2>
-            <p className="text-[13px] text-[var(--c-muted)]">{deal.title}</p>
-          </div>
-        </div>
-        <PillButton onClick={close}>Close</PillButton>
-      </div>
-      <div className="mt-5 grid grid-cols-2 gap-3">
-        <div className="rounded-[calc(var(--c-r)*0.8)] bg-[var(--c-a)] p-4 text-[var(--c-a-ink)]">
-          <p className="text-[12px]">{config.valueLabel}</p>
-          <p className="mt-1 text-[1.4rem] font-semibold tabular-nums">
-            {usd(deal.value)}
-          </p>
-        </div>
-        <div className="rounded-[calc(var(--c-r)*0.8)] bg-[var(--c-hi)] p-4 text-[var(--c-hi-ink)]">
-          <p className="text-[12px]">Lead score</p>
-          <p className="mt-1 text-[1.4rem] font-semibold tabular-nums">
-            {deal.score}
-          </p>
-        </div>
-      </div>
-      <h3 className="mb-2 mt-6 text-[14px] font-semibold">Stage</h3>
-      <StagePath config={config} deal={deal} move={move} />
-      <h3 className="mb-1 mt-6 text-[14px] font-semibold">Details</h3>
-      <Fields deal={deal} />
-      <PillButton solid className="mt-6 w-full" onClick={openInbox}>
-        <Mail className="h-4 w-4" aria-hidden="true" />
-        Open messages
-      </PillButton>
     </div>
   );
 }

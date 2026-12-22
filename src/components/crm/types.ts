@@ -1,4 +1,4 @@
-import type { CSSProperties, Dispatch, SetStateAction } from "react";
+import type { CSSProperties } from "react";
 
 /** in = the customer, out = your team, auto = automatic reply, system = log line */
 export type MessageRole = "in" | "out" | "auto" | "system";
@@ -8,6 +8,37 @@ export interface CrmDealMessage {
   role: MessageRole;
   text: string;
   time: string;
+}
+
+export type FieldType =
+  | "text"
+  | "number"
+  | "money"
+  | "date"
+  | "choice"
+  | "yesno";
+
+/** Dates are stored as YYYY-MM-DD. */
+export type FieldValue = string | number | boolean | null | undefined;
+
+export interface FieldDef {
+  id: string;
+  label: string;
+  type: FieldType;
+  /** For "choice" fields people can edit */
+  options?: string[];
+  /** For built-in choices, where the stored value is not the label */
+  choices?: { value: string; label: string }[];
+  /** Offered while typing, for text fields such as the owner */
+  suggest?: string[];
+}
+
+export type FieldValues = Record<string, FieldValue>;
+
+export interface LogEntry {
+  id: string;
+  text: string;
+  at: number;
 }
 
 /** One lead in the shape every CRM screen reads. */
@@ -28,8 +59,106 @@ export interface CrmDeal {
   /** Booked time, as text */
   slot?: string;
   live?: boolean;
-  fields: { label: string; value: string }[];
+  /** Industry fields and any the visitor added, by field id */
+  values: FieldValues;
   messages: CrmDealMessage[];
+  /** Set for records made in this browser. Sample leads only have `age`. */
+  createdAt?: number;
+  notes?: LogEntry[];
+  log?: LogEntry[];
+}
+
+/** A kind of record besides people, e.g. "Treatment plans". The first field is its title. */
+export interface ObjectDef {
+  id: string;
+  label: string;
+  single: string;
+  fields: FieldDef[];
+}
+
+export interface ObjectRecord {
+  id: string;
+  object: string;
+  /** The person it belongs to */
+  dealId?: string;
+  values: FieldValues;
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  due?: string;
+  done: boolean;
+  dealId?: string;
+}
+
+export type FilterOp =
+  | "is"
+  | "isNot"
+  | "contains"
+  | "more"
+  | "less"
+  | "empty"
+  | "filled";
+
+export interface Filter {
+  field: string;
+  op: FilterOp;
+  value: string;
+}
+
+export interface Sort {
+  field: string;
+  desc: boolean;
+}
+
+export interface ListSettings {
+  mode: "board" | "table";
+  filters: Filter[];
+  sort: Sort | null;
+  /** Hidden rather than shown, so new fields appear on their own */
+  hidden: string[];
+}
+
+export interface SavedView extends ListSettings {
+  id: string;
+  /** "deals" or an object id */
+  scope: string;
+  name: string;
+}
+
+export type RuleTrigger =
+  | { type: "created" }
+  | { type: "stage"; stage: string };
+
+export type RuleAction =
+  | { type: "task"; title: string; days: number }
+  | { type: "message"; text: string }
+  | { type: "owner"; owner: string }
+  | { type: "stage"; stage: string };
+
+export interface Rule {
+  id: string;
+  on: boolean;
+  when: RuleTrigger;
+  if?: Filter;
+  then: RuleAction;
+  runs: number;
+}
+
+/** Everything the CRM saves. */
+export interface CrmState {
+  version: 1;
+  deals: CrmDeal[];
+  /** What the form last sent for each lead, so edits and deletes are not undone */
+  seen: Record<string, string>;
+  stages: CrmStageConfig[];
+  fields: FieldDef[];
+  objects: ObjectDef[];
+  records: ObjectRecord[];
+  tasks: Task[];
+  views: SavedView[];
+  rules: Rule[];
 }
 
 export interface CrmStageConfig {
@@ -73,16 +202,19 @@ export interface CrmConfig<L extends { id: string }> {
   steps: { title: string; detail: string }[];
   /** Things a customer might text, with the automatic answer */
   asks: { text: string; reply: (deal: CrmDeal) => string }[];
+  /** Industry fields on every person */
+  fields: FieldDef[];
+  objects: ObjectDef[];
+  /** Sample records. `person` is matched to a sample lead by name. */
+  records: () => { object: string; person?: string; values: FieldValues }[];
+  rules: Omit<Rule, "id" | "on" | "runs">[];
   toDeal: (lead: L) => CrmDeal;
-  move: (lead: L, stage: string) => L;
-  addMessage: (lead: L, role: MessageRole, text: string) => L;
   /** Builds the nth sample lead, in the first stage */
   sample: (n: number, id: string) => L;
 }
 
 export interface CrmProps<L extends { id: string }> {
   leads: L[];
-  setLeads: Dispatch<SetStateAction<L[]>>;
   focusedLeadId?: string | null;
   onOpenFunnel: () => void;
 }
@@ -110,6 +242,9 @@ export function themeVars(t: CrmTheme): CSSProperties {
 }
 
 export const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+
+export const cap = (text: string) =>
+  text.charAt(0).toUpperCase() + text.slice(1);
 
 export const usdShort = (n: number) =>
   n >= 1_000_000

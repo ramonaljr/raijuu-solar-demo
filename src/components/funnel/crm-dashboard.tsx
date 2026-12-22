@@ -1,7 +1,8 @@
 "use client";
 
 import { CrmShell } from "@/components/crm/crm-shell";
-import type { CrmConfig, CrmProps, MessageRole } from "@/components/crm/types";
+import { day } from "@/components/crm/store";
+import type { CrmConfig, CrmProps } from "@/components/crm/types";
 import {
   CRM_SIMULATED_AD_LEADS,
   CRM_STAGES,
@@ -9,19 +10,14 @@ import {
   buildWebhookPayload,
   scoreSolarLead,
   type CrmLead,
-  type CrmStageId,
 } from "@/lib/solvale-data";
-
-const newId = (id: string) =>
-  `${id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
 const ODDS = [0.1, 0.35, 0.65, 0.85];
 
-const SENDER = {
-  in: "lead",
-  out: "ai",
-  auto: "ai",
-  system: "system",
+const PROPERTY = {
+  residential: "Home",
+  commercial: "Business",
+  "new-construction": "New build",
 } as const;
 
 const CONFIG: CrmConfig<CrmLead> = {
@@ -96,6 +92,161 @@ const CONFIG: CrmConfig<CrmLead> = {
         "Yes. We prepare the city permit and the utility paperwork, and send you copies.",
     },
   ],
+  fields: [
+    {
+      id: "property",
+      label: "Property",
+      type: "choice",
+      options: ["Home", "Business", "New build"],
+    },
+    { id: "zip", label: "ZIP", type: "text" },
+    { id: "bill", label: "Monthly power bill", type: "money" },
+    { id: "savings", label: "Yearly savings", type: "money" },
+    { id: "roof", label: "Roof age in years", type: "number" },
+    { id: "utility", label: "Utility company", type: "text" },
+    { id: "battery", label: "Wants a battery", type: "yesno" },
+  ],
+  objects: [
+    {
+      id: "installs",
+      label: "Installs",
+      single: "Install",
+      fields: [
+        { id: "name", label: "Job", type: "text" },
+        {
+          id: "status",
+          label: "Status",
+          type: "choice",
+          options: ["Survey", "Design", "Permits", "Installing", "Switched on"],
+        },
+        { id: "size", label: "Size in kW", type: "number" },
+        { id: "panels", label: "Panels", type: "number" },
+        { id: "price", label: "Price", type: "money" },
+        {
+          id: "crew",
+          label: "Crew",
+          type: "choice",
+          options: ["Crew A", "Crew B"],
+        },
+        { id: "date", label: "Install date", type: "date" },
+      ],
+    },
+    {
+      id: "permits",
+      label: "Permits",
+      single: "Permit",
+      fields: [
+        { id: "name", label: "Permit", type: "text" },
+        {
+          id: "status",
+          label: "Status",
+          type: "choice",
+          options: ["To file", "Filed", "Approved", "Rejected"],
+        },
+        { id: "office", label: "Office", type: "text" },
+        { id: "filed", label: "Filed on", type: "date" },
+        { id: "due", label: "Answer due", type: "date" },
+      ],
+    },
+  ],
+  records: () => [
+    {
+      object: "installs",
+      person: "Brent Foster",
+      values: {
+        name: "9.6 kW roof system",
+        status: "Design",
+        size: 9.6,
+        panels: 24,
+        price: 35900,
+        crew: "Crew A",
+        date: day(24),
+      },
+    },
+    {
+      object: "installs",
+      person: "Tara Kim",
+      values: {
+        name: "11.2 kW with two batteries",
+        status: "Survey",
+        size: 11.2,
+        panels: 28,
+        price: 44600,
+        crew: "Crew B",
+      },
+    },
+    {
+      object: "installs",
+      person: "Grant & Sofia Brooks",
+      values: {
+        name: "New build, wired early",
+        status: "Permits",
+        size: 13.2,
+        panels: 33,
+        price: 52500,
+        crew: "Crew A",
+        date: day(38),
+      },
+    },
+    {
+      object: "permits",
+      person: "Grant & Sofia Brooks",
+      values: {
+        name: "Building permit",
+        status: "Filed",
+        office: "City of Austin",
+        filed: day(-5),
+        due: day(9),
+      },
+    },
+    {
+      object: "permits",
+      person: "Brent Foster",
+      values: {
+        name: "Electrical permit",
+        status: "To file",
+        office: "Travis County",
+        due: day(14),
+      },
+    },
+    {
+      object: "permits",
+      person: "Tara Kim",
+      values: {
+        name: "Utility connection",
+        status: "To file",
+        office: "Austin Energy",
+        due: day(20),
+      },
+    },
+  ],
+  rules: [
+    {
+      when: { type: "created" },
+      if: { field: "property", op: "is", value: "Business" },
+      then: { type: "owner", owner: "Priya Nair" },
+    },
+    {
+      when: { type: "created" },
+      if: { field: "bill", op: "more", value: "400" },
+      then: {
+        type: "task",
+        title: "Call {name} about the {interest}",
+        days: 0,
+      },
+    },
+    {
+      when: { type: "stage", stage: "survey-booked" },
+      then: { type: "task", title: "Pull roof photos for {name}", days: 1 },
+    },
+    {
+      when: { type: "stage", stage: "proposal-sent" },
+      then: {
+        type: "message",
+        text: "Hi {name}, your solar proposal is ready. Reply here with any questions.",
+      },
+    },
+  ],
   toDeal: (lead) => ({
     id: lead.id,
     name: lead.fullName,
@@ -110,15 +261,12 @@ const CONFIG: CrmConfig<CrmLead> = {
     age: lead.createdLabel,
     slot: lead.bookedSlot,
     live: lead.isUserSubmitted,
-    fields: [
-      { label: "Property", value: lead.propertyType },
-      { label: "ZIP", value: lead.zipCode },
-      { label: "Power bill", value: `$${lead.monthlyBillUsd} a month` },
-      {
-        label: "Estimated savings",
-        value: `$${lead.annualSavingsUsd.toLocaleString("en-US")} a year`,
-      },
-    ],
+    values: {
+      property: PROPERTY[lead.propertyType],
+      zip: lead.zipCode,
+      bill: lead.monthlyBillUsd,
+      savings: lead.annualSavingsUsd,
+    },
     messages: lead.messages.map((m) => ({
       id: m.id,
       role:
@@ -132,21 +280,6 @@ const CONFIG: CrmConfig<CrmLead> = {
       text: m.text,
       time: m.timestamp,
     })),
-  }),
-  move: (lead, stage) => ({ ...lead, stage: stage as CrmStageId }),
-  addMessage: (lead, role: MessageRole, text) => ({
-    ...lead,
-    messages: [
-      ...lead.messages,
-      {
-        id: newId(lead.id),
-        sender: SENDER[role],
-        author:
-          role === "out" ? "You" : role === "in" ? lead.fullName : "Solvale",
-        text,
-        timestamp: "Just now",
-      },
-    ],
   }),
   sample: (n, id) => {
     const preset = CRM_SIMULATED_AD_LEADS[n % CRM_SIMULATED_AD_LEADS.length];

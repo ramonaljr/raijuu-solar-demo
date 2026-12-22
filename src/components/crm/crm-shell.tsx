@@ -1,62 +1,102 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
+  Archive,
+  Boxes,
   CalendarDays,
   ClipboardList,
+  FileText,
   LayoutGrid,
   Kanban,
+  Layers,
+  ListTodo,
   MessageSquare,
   Plug,
   Plus,
+  Search,
+  Settings as SettingsIcon,
+  Tag,
   Users,
   Zap,
 } from "lucide-react";
+import { CommandMenu, type Command } from "./command-menu";
+import { DealPanel, NewPanel, RecordPanel } from "./panels";
+import { Settings } from "./settings-view";
+import { dealSource, newRecord, objectSource, titleOf } from "./sources";
+import { addDeal, addRecord, formatValue, moveDeal, newDeal } from "./store";
+import { Tasks } from "./tasks-view";
 import { PillButton, needsReply } from "./ui";
+import { useCrm } from "./use-crm";
 import {
   Automations,
   Calendar,
   Connections,
   Contacts,
-  DealPanel,
   Inbox,
   Overview,
   Pipeline,
+  Records,
   type CrmView,
   type ViewProps,
 } from "./views";
 import {
+  cap,
   themeVars,
   type CrmConfig,
   type CrmProps,
-  type MessageRole,
+  type FieldValues,
 } from "./types";
 
-const VIEWS: { id: CrmView; label: string; icon: typeof Users }[] = [
+const FRAME =
+  "mx-[calc(50%-min(740px,50vw-0.75rem))] rounded-[calc(var(--c-r)*1.25)] bg-[var(--c-bg)] p-3 text-left font-sans text-[var(--c-ink)] sm:p-4";
+
+type NavItem = { id: CrmView; label: string; icon: typeof Users };
+
+const BEFORE: NavItem[] = [
   { id: "overview", label: "Overview", icon: LayoutGrid },
   { id: "pipeline", label: "Pipeline", icon: Kanban },
-  { id: "contacts", label: "Contacts", icon: Users },
+];
+const AFTER: NavItem[] = [
+  { id: "tasks", label: "Tasks", icon: ListTodo },
   { id: "inbox", label: "Inbox", icon: MessageSquare },
+  { id: "contacts", label: "Contacts", icon: Users },
   { id: "calendar", label: "Calendar", icon: CalendarDays },
   { id: "automations", label: "Automations", icon: Zap },
   { id: "connections", label: "Connections", icon: Plug },
+  { id: "settings", label: "Settings", icon: SettingsIcon },
 ];
 
-const SCREENS: Record<CrmView, (props: ViewProps) => React.ReactNode> = {
+const OBJECT_ICONS = [FileText, Layers, Boxes, Archive, Tag];
+
+const SCREENS: Record<
+  Exclude<CrmView, `object:${string}`>,
+  (props: ViewProps) => React.ReactNode
+> = {
   overview: Overview,
   pipeline: Pipeline,
   contacts: Contacts,
+  tasks: Tasks,
   inbox: Inbox,
   calendar: Calendar,
   automations: Automations,
   connections: Connections,
+  settings: Settings,
 };
+
+type Panel =
+  | { type: "deal" }
+  | { type: "record"; id: string }
+  | { type: "new"; scope: string; values: FieldValues };
+
+const isTyping = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  target.matches("input, textarea, select, [contenteditable]");
 
 export function CrmShell<L extends { id: string }>({
   config,
   leads,
-  setLeads,
   focusedLeadId,
   onOpenFunnel,
 }: CrmProps<L> & { config: CrmConfig<L> }) {
@@ -64,15 +104,24 @@ export function CrmShell<L extends { id: string }>({
   const [selectedId, setSelectedId] = useState<string | null>(
     focusedLeadId ?? leads[0]?.id ?? null,
   );
-  const [panel, setPanel] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; undo?: boolean }>();
   const dialog = useRef<HTMLDialogElement | null>(null);
   const samples = useRef(0);
   const timers = useRef<number[]>([]);
 
-  const deals = useMemo(() => leads.map(config.toDeal), [leads, config]);
-  const selected = deals.find((d) => d.id === selectedId) ?? deals[0] ?? null;
-  const waiting = deals.filter(needsReply).length;
+  const notify = (text: string) => setNotice({ text });
+  const crm = useCrm(config, leads, () =>
+    notify("This browser could not save the change. It lasts until you leave."),
+  );
+  const { state } = crm;
+
+  const undo = () => {
+    if (crm.undo()) notify("Undone");
+  };
+  const keys = useRef({ undo });
+  keys.current = { undo };
 
   useEffect(
     () => () => {
@@ -86,71 +135,215 @@ export function CrmShell<L extends { id: string }>({
     if (!el) return;
     if (panel && !el.open) el.showModal();
     if (!panel && el.open) el.close();
+    if (panel) el.scrollTop = 0;
+    if (panel?.type === "new")
+      el.querySelector<HTMLElement>("[data-autofocus]")?.focus();
   }, [panel]);
 
   useEffect(() => {
     if (!notice) return;
-    const t = window.setTimeout(() => setNotice(""), 5000);
+    const t = window.setTimeout(
+      () => setNotice(undefined),
+      notice.undo ? 8000 : 5000,
+    );
     return () => window.clearTimeout(t);
   }, [notice]);
 
-  const update = (id: string, change: (lead: L) => L) =>
-    setLeads((prev) => prev.map((l) => (l.id === id ? change(l) : l)));
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+      if (e.key === "k") {
+        e.preventDefault();
+        setPanel(null);
+        setSearching((on) => !on);
+      } else if (e.key === "z" && !isTyping(e.target)) {
+        e.preventDefault();
+        keys.current.undo();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
-  function move(id: string, stage: string) {
-    update(id, (l) =>
-      config.toDeal(l).stage === stage ? l : config.move(l, stage),
+  if (!state)
+    return (
+      <div
+        data-crm
+        aria-busy="true"
+        style={themeVars(config.theme)}
+        className={`${FRAME} min-h-[720px]`}
+      />
     );
-  }
 
-  function say(id: string, role: MessageRole, text: string) {
-    update(id, (l) => config.addMessage(l, role, text));
+  const { deals } = state;
+  const selected = deals.find((d) => d.id === selectedId) ?? deals[0] ?? null;
+  const waiting = deals.filter(needsReply).length;
+  const objects = state.objects.map(
+    (o, i): NavItem => ({
+      id: `object:${o.id}`,
+      label: o.label,
+      icon: OBJECT_ICONS[i % OBJECT_ICONS.length],
+    }),
+  );
+  const nav = [...BEFORE, ...objects, ...AFTER];
+  const top = [...BEFORE, ...objects.slice(0, 2), ...AFTER.slice(0, 2)];
+  const object = state.objects.find((o) => view === `object:${o.id}`);
+  const record =
+    panel?.type === "record" && state.records.find((r) => r.id === panel.id);
+
+  const change: ViewProps["change"] = (fn, text) => {
+    if (crm.change(fn) && text) setNotice({ text, undo: true });
+  };
+
+  function openDeal(id: string) {
+    setSelectedId(id);
+    setPanel({ type: "deal" });
   }
 
   function addSample() {
     const n = samples.current++;
-    const id = `sample-${Date.now()}-${n}`;
-    const lead = config.sample(n, id);
-    const [first, second] = config.stages;
-    const name = config.toDeal(lead).name;
-    setLeads((prev) => [lead, ...prev]);
-    setSelectedId(id);
-    setNotice(`${name} just came in`);
+    const deal = config.toDeal(config.sample(n, `sample-${Date.now()}-${n}`));
+    const [first, second] = state?.stages ?? [];
+    change((s) =>
+      addDeal(s, { ...deal, stage: first.id, createdAt: Date.now() }),
+    );
+    setSelectedId(deal.id);
+    notify(`${deal.name} just came in`);
+    if (!second) return;
     timers.current.push(
       window.setTimeout(() => {
-        // Leave it alone if someone already moved the card
-        update(id, (l) =>
-          config.toDeal(l).stage === first.id ? config.move(l, second.id) : l,
+        // Leave it alone if someone already moved or deleted the card
+        const moved = crm.change(
+          (s) =>
+            s.deals.find((d) => d.id === deal.id)?.stage === first.id
+              ? moveDeal(s, deal.id, second.id)
+              : s,
+          { undoable: false },
         );
-        setNotice(`${name} was scored and moved to ${second.label}`);
+        if (moved)
+          notify(`${deal.name} was scored and moved to ${second.label}`);
       }, 1600),
     );
   }
 
-  const Screen = SCREENS[view];
+  const shared: ViewProps = {
+    config,
+    state,
+    deals,
+    selected,
+    select: setSelectedId,
+    openDeal,
+    openRecord: (id) => setPanel({ type: "record", id }),
+    openNew: (scope, values = {}) => setPanel({ type: "new", scope, values }),
+    go: setView,
+    change,
+    notify,
+    addSample,
+    reset: () => {
+      void crm.reset().then(() => {
+        setView("overview");
+        setNotice({ text: "Sample data is back", undo: true });
+      });
+    },
+  };
+  const close = () => setPanel(null);
+
+  function newPanel(scope: string, values: FieldValues) {
+    if (!state) return null;
+    const target = state.objects.find((o) => o.id === scope);
+    const source = target
+      ? objectSource(state, config, target)
+      : dealSource(state, config);
+    return (
+      <NewPanel
+        key={scope}
+        single={source.single}
+        // A form sets the source and the time. By hand, they are rarely known yet.
+        fields={source.fields.filter(
+          (f) => target || !["slot", "source", "score"].includes(f.id),
+        )}
+        start={target ? values : { stage: state.stages[0].id, ...values }}
+        close={close}
+        onCreate={(all) => {
+          if (target) {
+            const made = newRecord(target.id, all);
+            change((s) => addRecord(s, made), `Added ${source.single}`);
+            setPanel({ type: "record", id: made.id });
+          } else {
+            const made = newDeal(state, all);
+            change((s) => addDeal(s, made), `Added ${made.name}`);
+            openDeal(made.id);
+          }
+        }}
+      />
+    );
+  }
+
+  const commands: Command[] = [
+    ...nav.map((v) => ({
+      id: v.id,
+      label: v.label,
+      kind: "Screen",
+      run: () => setView(v.id),
+    })),
+    {
+      id: "new-deal",
+      label: `Add ${config.person}`,
+      kind: "Action",
+      run: () => shared.openNew("deals"),
+    },
+    ...state.objects.map((o) => ({
+      id: `new-${o.id}`,
+      label: `Add ${o.single.toLowerCase()}`,
+      kind: "Action",
+      run: () => shared.openNew(o.id),
+    })),
+    ...deals.map((d) => ({
+      id: d.id,
+      label: d.name,
+      kind: cap(config.person),
+      text: [d.title, d.company, d.email, d.phone].filter(Boolean).join(" "),
+      run: () => openDeal(d.id),
+    })),
+    ...state.objects.flatMap((o) => {
+      const source = objectSource(state, config, o);
+      return source.rows.map((r) => ({
+        id: r.id,
+        label: titleOf(source, r),
+        kind: o.single,
+        text: source.fields
+          .map((f) => formatValue(f, source.get(r, f.id)))
+          .join(" "),
+        run: () => shared.openRecord(r.id),
+      }));
+    }),
+  ];
+
+  // A deleted record type leaves no screen to show
+  const known = object || !view.startsWith("object:");
+  const Screen = SCREENS[(known ? view : "overview") as keyof typeof SCREENS];
   const hour = new Date().getHours();
   const greeting =
     hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
   return (
     <MotionConfig reducedMotion="user">
-      <div
-        data-crm
-        style={themeVars(config.theme)}
-        className="mx-[calc(50%-min(740px,50vw-0.75rem))] rounded-[calc(var(--c-r)*1.25)] bg-[var(--c-bg)] p-3 text-left font-sans text-[var(--c-ink)] sm:p-4"
-      >
+      <div data-crm style={themeVars(config.theme)} className={FRAME}>
         <div className="flex items-center justify-between gap-3">
           <p className="shrink-0 pl-1 text-[17px] font-semibold tracking-[-0.02em]">
             {config.brand}
           </p>
-          <nav aria-label="CRM" className="hidden items-center gap-1 lg:flex">
-            {VIEWS.slice(0, 5).map((v) => (
+          <nav
+            aria-label="CRM"
+            className="hidden min-w-0 items-center gap-0.5 lg:flex"
+          >
+            {top.map((v) => (
               <button
                 key={v.id}
                 type="button"
                 aria-current={view === v.id ? "page" : undefined}
                 onClick={() => setView(v.id)}
-                className={`relative min-h-10 rounded-[var(--c-p)] px-4 text-[14px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--c-ink)] ${view === v.id ? "text-[var(--c-dark-ink)]" : "hover:bg-[var(--c-card)]"}`}
+                className={`relative min-h-10 min-w-0 truncate whitespace-nowrap rounded-[var(--c-p)] px-3 text-[14px] font-medium transition-colors xl:px-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--c-ink)] ${view === v.id ? "text-[var(--c-dark-ink)]" : "hover:bg-[var(--c-card)]"}`}
               >
                 {view === v.id && (
                   <motion.span
@@ -169,9 +362,22 @@ export function CrmShell<L extends { id: string }>({
               </button>
             ))}
           </nav>
-          <span className="shrink-0 rounded-[var(--c-p)] bg-[var(--c-card)] px-3 py-1.5 text-[12px] font-medium">
-            Sample data
-          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="rounded-[var(--c-p)] bg-[var(--c-card)] px-3 py-1.5 text-[12px] font-medium lg:hidden xl:inline">
+              Sample data
+            </span>
+            <PillButton
+              aria-label="Search the CRM"
+              aria-keyshortcuts="Meta+K Control+K"
+              onClick={() => setSearching(true)}
+            >
+              <Search className="h-4 w-4" aria-hidden="true" />
+              <span className="max-sm:hidden">Search</span>
+              <kbd className="font-sans text-[12px] font-normal text-[var(--c-muted)] max-sm:hidden">
+                ⌘K
+              </kbd>
+            </PillButton>
+          </div>
         </div>
 
         <label className="mt-3 block lg:hidden">
@@ -181,7 +387,7 @@ export function CrmShell<L extends { id: string }>({
             onChange={(e) => setView(e.target.value as CrmView)}
             className="min-h-11 w-full rounded-[var(--c-p)] border border-[var(--c-line)] bg-[var(--c-card)] px-4 text-[16px] font-semibold"
           >
-            {VIEWS.map((v) => (
+            {nav.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.label}
               </option>
@@ -191,11 +397,14 @@ export function CrmShell<L extends { id: string }>({
 
         <div className="mt-4 flex gap-4">
           <div className="hidden w-14 shrink-0 lg:block">
-            <div className="sticky top-20 flex flex-col items-center gap-2 rounded-[max(var(--c-r),var(--c-p))] bg-[var(--c-dark)] py-3 text-[var(--c-dark-ink)]">
-              <RailButton label="Add a sample lead" onClick={addSample}>
+            <div className="sticky top-20 flex max-h-[calc(100dvh-6rem)] flex-col items-center gap-1 overflow-y-auto rounded-[max(var(--c-r),var(--c-p))] bg-[var(--c-dark)] py-3 text-[var(--c-dark-ink)]">
+              <RailButton
+                label={`Add ${config.person}`}
+                onClick={() => shared.openNew("deals")}
+              >
                 <Plus className="h-5 w-5" aria-hidden="true" />
               </RailButton>
-              {VIEWS.map((v) => (
+              {nav.map((v) => (
                 <RailButton
                   key={v.id}
                   label={v.label}
@@ -235,7 +444,7 @@ export function CrmShell<L extends { id: string }>({
                   <h1 className="font-[family-name:var(--c-head)] text-[clamp(1.75rem,3.2vw,2.5rem)] leading-tight tracking-[-0.02em]">
                     {view === "overview"
                       ? `${greeting}, ${config.greetingName}`
-                      : VIEWS.find((v) => v.id === view)?.label}
+                      : nav.find((v) => v.id === view)?.label}
                   </h1>
                   {view === "overview" && (
                     <p className="mt-1 text-[14px] text-[var(--c-muted)]">
@@ -247,26 +456,21 @@ export function CrmShell<L extends { id: string }>({
                   <PillButton onClick={onOpenFunnel}>
                     Fill in the form
                   </PillButton>
-                  <PillButton solid onClick={addSample}>
+                  <PillButton onClick={addSample}>Sample lead</PillButton>
+                  <PillButton
+                    solid
+                    onClick={() => shared.openNew(object?.id ?? "deals")}
+                  >
                     <Plus className="h-4 w-4" aria-hidden="true" />
-                    Sample lead
+                    Add {object?.single.toLowerCase() ?? config.person}
                   </PillButton>
                 </div>
               </div>
-              <Screen
-                config={config}
-                deals={deals}
-                selected={selected}
-                select={setSelectedId}
-                openDeal={(id) => {
-                  setSelectedId(id);
-                  setPanel(true);
-                }}
-                go={setView}
-                move={move}
-                say={say}
-                addSample={addSample}
-              />
+              {object ? (
+                <Records {...shared} object={object} />
+              ) : (
+                <Screen {...shared} />
+              )}
             </motion.div>
           </AnimatePresence>
         </div>
@@ -277,41 +481,57 @@ export function CrmShell<L extends { id: string }>({
         >
           <AnimatePresence mode="wait">
             {notice && (
-              <motion.p
-                key={notice}
+              <motion.div
+                key={notice.text}
                 exit={{ opacity: 0, y: -10, transition: { duration: 0.18 } }}
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="rounded-[var(--c-p)] bg-[var(--c-a)] px-5 py-3 text-[14px] font-medium text-[var(--c-a-ink)] shadow-[0_14px_34px_-12px_rgba(0,0,0,0.5)]"
+                className="flex items-center gap-4 rounded-[var(--c-p)] bg-[var(--c-a)] px-5 py-3 text-[14px] font-medium text-[var(--c-a-ink)] shadow-[0_14px_34px_-12px_rgba(0,0,0,0.5)]"
               >
-                {notice}
-              </motion.p>
+                {notice.text}
+                {notice.undo && (
+                  <button
+                    type="button"
+                    onClick={undo}
+                    className="pointer-events-auto -my-2 min-h-9 font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-current"
+                  >
+                    Undo
+                  </button>
+                )}
+              </motion.div>
             )}
           </AnimatePresence>
         </div>
 
         <dialog
           ref={dialog}
-          aria-labelledby="crm-deal-title"
-          onClose={() => setPanel(false)}
+          aria-labelledby="crm-panel-title"
+          onClose={close}
           onClick={(e) => {
-            if (e.target === e.currentTarget) setPanel(false);
+            if (e.target === e.currentTarget) close();
           }}
           className="crm-panel fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-full max-w-[460px] overflow-y-auto overscroll-contain bg-[var(--c-card)] p-0 text-[var(--c-ink)] backdrop:bg-black/45"
         >
-          {selected && (
+          {panel?.type === "deal" && selected && (
             <DealPanel
+              key={selected.id}
+              {...shared}
               deal={selected}
-              config={config}
-              move={move}
-              close={() => setPanel(false)}
+              close={close}
               openInbox={() => {
-                setPanel(false);
+                close();
                 setView("inbox");
               }}
             />
           )}
+          {record && <RecordPanel {...shared} record={record} close={close} />}
+          {panel?.type === "new" && newPanel(panel.scope, panel.values)}
         </dialog>
+        <CommandMenu
+          open={searching}
+          close={() => setSearching(false)}
+          commands={commands}
+        />
       </div>
     </MotionConfig>
   );

@@ -10,6 +10,9 @@ import {
 } from "motion/react";
 import type { CrmDeal } from "./types";
 
+export const inputClass =
+  "min-h-10 w-full rounded-[var(--c-p)] border border-[var(--c-line)] bg-[var(--c-card)] text-[14px] text-[var(--c-ink)] placeholder:text-[var(--c-muted)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--c-ink)] max-sm:text-[16px]";
+
 export function Card({
   title,
   note,
