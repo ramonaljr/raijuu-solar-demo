@@ -83,10 +83,10 @@ export function SavingsCalculator() {
     [monthlyBill, propertyType, roofShade, includeBattery]
   );
 
-  // Payback bar fill: 4.5 yrs (best) -> 92% width, 14.5 yrs (slowest) -> 22% width
+  // Payback bar fill: 6 yrs (best) -> 95% width, 20 yrs (slowest) -> 12% width
   const paybackRatio = Math.max(
     0.2,
-    Math.min(0.95, 1 - (estimate.paybackYears - 4.5) / 12.5)
+    Math.min(0.95, 1 - (estimate.paybackYears - 6) / 16)
   );
   const sliderPct = ((monthlyBill - 120) / (850 - 120)) * 100;
 
@@ -156,8 +156,8 @@ export function SavingsCalculator() {
             <span className="text-mint-deep">actual</span> utility bill.
           </h2>
           <p className="mt-4 text-[16px] leading-relaxed text-muted-ink">
-            Model rooftop sizing, storage capacity, 30% federal tax credit, and
-            25-year utility offset with live spring-tuned projections.
+            See the system size, storage, full cost and 25-year savings for your
+            bill. No tax credit is assumed.
           </p>
         </motion.div>
 
@@ -473,17 +473,17 @@ export function SavingsCalculator() {
                     />
                   </div>
                   <div className="mt-2 flex justify-between font-mono text-[12px] text-muted-inverse tabular-nums">
-                    <span>Faster ROI (4.5 yr)</span>
-                    <span>14.5 yr</span>
+                    <span>Faster (6 yr)</span>
+                    <span>20 yr</span>
                   </div>
                 </div>
               </div>
 
               {/* Compact Cost Ledger */}
-              <div className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 rounded-2xl border border-white/10 bg-white/[0.025] p-5 sm:grid-cols-4">
+              <div className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 rounded-2xl border border-white/10 bg-white/[0.025] p-5 sm:grid-cols-3">
                 <div>
                   <span className="block font-mono text-[12px] uppercase tracking-[0.14em] text-muted-inverse">
-                    Gross Cost
+                    Full Cost
                   </span>
                   <span className="mt-1 block font-mono text-sm font-medium text-limestone tabular-nums">
                     {formatUsd(estimate.estimatedGrossCostUsd)}
@@ -491,18 +491,10 @@ export function SavingsCalculator() {
                 </div>
                 <div>
                   <span className="block font-mono text-[12px] uppercase tracking-[0.14em] text-muted-inverse">
-                    Est. 30% Credit
+                    First-Year Savings
                   </span>
                   <span className="mt-1 block font-mono text-sm font-medium text-emerald-400 tabular-nums">
-                    −{formatUsd(estimate.estimatedIncentiveUsd)}
-                  </span>
-                </div>
-                <div>
-                  <span className="block font-mono text-[12px] uppercase tracking-[0.14em] text-muted-inverse">
-                    Net Cost
-                  </span>
-                  <span className="mt-1 block font-mono text-sm font-medium text-limestone tabular-nums">
-                    {formatUsd(estimate.estimatedNetCostUsd)}
+                    {formatUsd(estimate.estimatedAnnualSavingsUsd)}
                   </span>
                 </div>
                 <div>
