@@ -10,13 +10,13 @@ export interface HostBrand {
 
 const DEFAULT_BRAND: HostBrand = {
   label: "Raijuu AI",
-  homeUrl: "https://raijuu.vercel.app/",
+  homeUrl: "https://raijuu.vercel.app/demos",
   bookingUrl: "https://raijuu.vercel.app/book",
 };
 
 const PORTFOLIO_BRAND: HostBrand = {
   label: "Ramon Vallejera Jr.",
-  homeUrl: "https://ramonvallejera.com",
+  homeUrl: "https://ramonvallejera.com/demos",
   bookingUrl: "https://ramonvallejera.com/contact",
 };
 

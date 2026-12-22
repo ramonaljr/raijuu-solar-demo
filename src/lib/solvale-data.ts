@@ -9,7 +9,7 @@ export const BRAND = {
   disclosure: "Concept Demo by Raijuu AI & Ramon Vallejera Jr.",
   disclosureShort: "Concept Demo",
   creditLabel: "Raijuu AI",
-  creditUrl: "https://raijuu.vercel.app/",
+  creditUrl: "https://raijuu.vercel.app/demos",
   bookingUrl: "https://raijuu.vercel.app/book",
   phone: "(512) 555-0194",
   email: "hello@solvale-demo.example",
