@@ -220,36 +220,93 @@ const CONFIG: CrmConfig<CrmLead> = {
       },
     },
   ],
+  companies: {
+    fields: [
+      { id: "sites", label: "Sites", type: "number" },
+      { id: "roof", label: "Roof type", type: "text" },
+    ],
+    records: () => [
+      {
+        name: "Apex Dental",
+        values: {
+          status: "Active",
+          industry: "Healthcare",
+          sites: 2,
+          roof: "Flat membrane",
+        },
+      },
+      {
+        name: "Loom Studio",
+        values: {
+          status: "Prospect",
+          industry: "Design",
+          sites: 1,
+          roof: "Metal",
+        },
+      },
+      {
+        name: "Brooks Custom Homes",
+        people: ["Grant & Sofia Brooks"],
+        values: {
+          status: "Partner",
+          industry: "Home builder",
+          sites: 6,
+          roof: "Shingle",
+        },
+      },
+      {
+        name: "Mesa Ridge HOA",
+        values: {
+          status: "Prospect",
+          industry: "Homeowners association",
+          sites: 48,
+          roof: "Tile",
+        },
+      },
+    ],
+  },
   rules: [
     {
       when: { type: "created" },
       if: { field: "property", op: "is", value: "Business" },
-      then: { type: "owner", owner: "Priya Nair" },
+      steps: [{ type: "owner", owner: "Priya Nair" }],
     },
     {
       when: { type: "created" },
       if: { field: "bill", op: "more", value: "400" },
-      then: {
-        type: "task",
-        title: "Call {name} about the {interest}",
-        days: 0,
-      },
+      steps: [
+        {
+          type: "task",
+          title: "Call {name} about the {interest}",
+          days: 0,
+        },
+      ],
     },
     {
       when: { type: "stage", stage: "survey-booked" },
-      then: { type: "task", title: "Pull roof photos for {name}", days: 1 },
+      steps: [{ type: "task", title: "Pull roof photos for {name}", days: 1 }],
     },
     {
       when: { type: "stage", stage: "proposal-sent" },
-      then: {
-        type: "message",
-        text: "Hi {name}, your solar proposal is ready. Reply here with any questions.",
-      },
+      steps: [
+        {
+          type: "message",
+          text: "Hi {name}, your solar proposal is ready. Reply here with any questions.",
+        },
+        { type: "wait", amount: 2, unit: "days" },
+        {
+          type: "check",
+          filter: { field: "stage", op: "is", value: "proposal-sent" },
+        },
+        { type: "task", title: "Call {name} about the proposal", days: 0 },
+      ],
     },
   ],
   toDeal: (lead) => ({
     id: lead.id,
     name: lead.fullName,
+    // Business leads carry their company in brackets, e.g. "(Apex Dental)"
+    company: lead.fullName.match(/\(([^)]+)\)$/)?.[1],
     email: lead.email,
     phone: lead.phone,
     title: lead.recommendedSystem,

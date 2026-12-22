@@ -40,9 +40,11 @@ import {
   type FieldValues,
   type ObjectDef,
 } from "./types";
+import type { FileStore } from "./files";
 
 export type CrmView =
   | "overview"
+  | "dashboards"
   | "pipeline"
   | "contacts"
   | "tasks"
@@ -69,6 +71,7 @@ export interface ViewProps {
   /** Changes the data. With a notice, people see it and can undo. */
   change: (fn: (s: CrmState) => CrmState, notice?: string) => void;
   notify: (text: string) => void;
+  files: FileStore;
   addSample: () => void;
   reset: () => void;
 }

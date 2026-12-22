@@ -1,12 +1,16 @@
 import {
+  COMPANIES,
   addDeal,
   addRecord,
+  companyKey,
   dealFields,
   dealValue,
+  findCompany,
   formatValue,
   newDeal,
   removeDeals,
   removeRecords,
+  renameCompany,
   setDealValue,
   setRecord,
   uid,
@@ -39,6 +43,8 @@ export interface ListSource<T extends { id: string } = { id: string }> {
   ) => CrmState;
   insert: (s: CrmState, values: FieldValues) => CrmState;
   remove: (s: CrmState, ids: string[]) => CrmState;
+  /** Why a new value cannot be saved, if it cannot */
+  refuse?: (id: string, field: FieldDef, value: FieldValue) => string | null;
   /** The choice that makes the board's columns */
   boardField?: FieldDef;
 }
@@ -95,11 +101,75 @@ export const newRecord = (object: string, values: FieldValues): ObjectRecord =>
     { id: uid("rec"), object, values: {} },
   );
 
+/** Columns a company works out from its people */
+export const companyTotals = (config: Names): FieldDef[] => [
+  { id: "$people", label: cap(config.people), type: "number", computed: true },
+  {
+    id: "$total",
+    label: `Total ${config.valueLabel.toLowerCase()}`,
+    type: "money",
+    computed: true,
+  },
+];
+
+const companySource = (
+  state: CrmState,
+  config: Names,
+  object: ObjectDef,
+): ListSource<ObjectRecord> => {
+  const totals = new Map<string, { $people: number; $total: number }>();
+  for (const d of state.deals) {
+    const key = companyKey(d.company);
+    const sum = totals.get(key) ?? { $people: 0, $total: 0 };
+    totals.set(key, {
+      $people: sum.$people + 1,
+      $total: sum.$total + d.value,
+    });
+  }
+  const isName = (field: FieldDef) => field.id === object.fields[0].id;
+  return {
+    scope: object.id,
+    single: object.single.toLowerCase(),
+    plural: object.label.toLowerCase(),
+    fields: [...object.fields, ...companyTotals(config)],
+    rows: state.records.filter((r) => r.object === object.id),
+    get: (r, field) =>
+      field === "$people" || field === "$total"
+        ? (totals.get(companyKey(r.values.name))?.[field] ?? 0)
+        : r.values[field],
+    set: (s, id, field, value) =>
+      field.computed
+        ? s
+        : isName(field)
+          ? renameCompany(s, id, value)
+          : setRecord(s, id, (r) => withValue(r, field.id, value)),
+    refuse: (id, field, value) => {
+      const taken = isName(field) && findCompany(state, value);
+      return taken && taken.id !== id
+        ? `You already have ${taken.values.name}`
+        : null;
+    },
+    // The same company again, e.g. from a newer file, updates the one you have
+    insert: (s, values) => {
+      const old = findCompany(s, values.name);
+      return old
+        ? setRecord(s, old.id, (r) => ({
+            ...r,
+            values: { ...r.values, ...values, name: r.values.name },
+          }))
+        : addRecord(s, newRecord(object.id, values));
+    },
+    remove: removeRecords,
+    boardField: object.fields.find((f) => f.type === "choice"),
+  };
+};
+
 export const objectSource = (
   state: CrmState,
   config: Names,
   object: ObjectDef,
 ): ListSource<ObjectRecord> => {
+  if (object.id === COMPANIES) return companySource(state, config, object);
   const [title, ...rest] = object.fields;
   return {
     scope: object.id,

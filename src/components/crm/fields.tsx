@@ -44,6 +44,13 @@ export function FieldInput({
     if (box.current) box.current.value = start;
   }, [start]);
 
+  if (field.computed)
+    return (
+      <span className="flex min-h-9 items-center px-2 text-[14px] tabular-nums">
+        {start}
+      </span>
+    );
+
   if (field.type === "yesno")
     return (
       <label className="flex min-h-10 cursor-pointer items-center gap-2 px-2 text-[14px]">
@@ -131,7 +138,7 @@ export function FieldList({
 }: {
   fields: FieldDef[];
   get: (field: string) => FieldValue;
-  onSave: (field: FieldDef, value: FieldValue) => void;
+  onSave: (field: FieldDef, value: FieldValue) => void | boolean;
 }) {
   return (
     <dl className="divide-y divide-[var(--c-line)]">

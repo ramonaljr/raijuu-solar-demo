@@ -171,6 +171,7 @@ export function RecordList<T extends { id: string }>({
       return;
     }
     const { columns: found, added } = mapHeadings(headings, fields);
+    const typed = found.map((f) => (f?.computed ? null : f));
     if (!found.some((f) => f?.id === fields[0].id)) {
       notify(`The file needs a column called "${fields[0].label}"`);
       return;
@@ -183,7 +184,7 @@ export function RecordList<T extends { id: string }>({
             source.insert(
               next,
               Object.fromEntries(
-                found.flatMap((f, i) => {
+                typed.flatMap((f, i) => {
                   const value = f && parseValue(f, row[i] ?? "");
                   return f && value !== undefined ? [[f.id, value]] : [];
                 }),
@@ -607,9 +608,14 @@ export function RecordList<T extends { id: string }>({
                               field={f}
                               label={`${f.label} for ${title}`}
                               value={source.get(row, f.id)}
-                              onSave={(v) =>
-                                change((s) => source.set(s, row.id, f, v))
-                              }
+                              onSave={(v) => {
+                                const why = source.refuse?.(row.id, f, v);
+                                if (why) {
+                                  notify(why);
+                                  return false;
+                                }
+                                change((s) => source.set(s, row.id, f, v));
+                              }}
                             />
                           </td>
                         ),

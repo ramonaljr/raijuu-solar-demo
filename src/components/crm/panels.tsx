@@ -1,14 +1,18 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Check, Mail, Plus, Trash2, X } from "lucide-react";
+import { Building2, Check, Mail, Plus, Trash2, X } from "lucide-react";
 import { FieldInput, FieldList } from "./fields";
+import { FileList } from "./file-list";
 import {
+  COMPANIES,
   addNote,
   addTask,
   ago,
+  companyKey,
   dealFields,
   dealValue,
+  findCompany,
   formatValue,
   moveDeal,
   removeDeals,
@@ -20,6 +24,7 @@ import { PERSON, objectSource, titleOf } from "./sources";
 import { TaskRow } from "./tasks-view";
 import { Avatar, PillButton, inputClass } from "./ui";
 import {
+  cap,
   usd,
   type CrmDeal,
   type FieldDef,
@@ -30,7 +35,14 @@ import type { ViewProps } from "./views";
 
 type PanelProps = Pick<
   ViewProps,
-  "config" | "state" | "change" | "openDeal" | "openRecord" | "openNew"
+  | "config"
+  | "state"
+  | "change"
+  | "notify"
+  | "files"
+  | "openDeal"
+  | "openRecord"
+  | "openNew"
 > & { close: () => void };
 
 function PanelHead({
@@ -114,13 +126,22 @@ export function DealFields({
 
 /* ------------------------------------------------------------------ Person */
 
-const TABS = ["details", "records", "tasks", "notes", "history"] as const;
+const TABS = [
+  "details",
+  "records",
+  "files",
+  "tasks",
+  "notes",
+  "history",
+] as const;
 
 export function DealPanel({
   deal,
   config,
   state,
   change,
+  notify,
+  files,
   openRecord,
   openNew,
   openDeal,
@@ -131,8 +152,10 @@ export function DealPanel({
   const tasks = state.tasks.filter((t) => t.dealId === deal.id);
   const linked = state.records.filter((r) => r.dealId === deal.id);
   const notes = deal.notes ?? [];
+  const company = findCompany(state, deal.company);
   const counts: Partial<Record<(typeof TABS)[number], number>> = {
     records: linked.length,
+    files: state.files.filter((f) => f.owner === deal.id).length,
     tasks: tasks.filter((t) => !t.done).length,
     notes: notes.length,
   };
@@ -140,6 +163,15 @@ export function DealPanel({
   return (
     <div className="p-5 sm:p-6">
       <PanelHead avatar title={deal.name} note={deal.title} close={close} />
+      {company && (
+        <PillButton
+          className="mt-4 max-w-full"
+          onClick={() => openRecord(company.id)}
+        >
+          <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">{String(company.values.name)}</span>
+        </PillButton>
+      )}
       <div className="mt-5 grid grid-cols-2 gap-3">
         <div className="rounded-[calc(var(--c-r)*0.8)] bg-[var(--c-a)] p-4 text-[var(--c-a-ink)]">
           <p className="text-[12px]">{config.valueLabel}</p>
@@ -190,53 +222,66 @@ export function DealPanel({
 
         {tab === "records" && (
           <div className="space-y-5">
-            {state.objects.map((o) => {
-              const source = objectSource(state, config, o);
-              const rows = linked.filter((r) => r.object === o.id);
-              return (
-                <section key={o.id}>
-                  <div className="flex items-center justify-between gap-3">
-                    <h3 className="text-[14px] font-semibold">{o.label}</h3>
-                    <PillButton
-                      aria-label={`Add ${source.single} for ${deal.name}`}
-                      onClick={() => openNew(o.id, { [PERSON]: deal.id })}
-                    >
-                      <Plus className="h-4 w-4" aria-hidden="true" />
-                      Add
-                    </PillButton>
-                  </div>
-                  <ul className="mt-2 space-y-2">
-                    {rows.map((r) => (
-                      <li key={r.id}>
-                        <button
-                          type="button"
-                          onClick={() => openRecord(r.id)}
-                          className="flex min-h-12 w-full items-center justify-between gap-3 rounded-[calc(var(--c-r)*0.6)] bg-[var(--c-bg)] px-3.5 py-2 text-left text-[14px] focus-visible:outline-2 focus-visible:outline-[var(--c-ink)]"
-                        >
-                          <span className="min-w-0 truncate font-medium">
-                            {titleOf(source, r)}
-                          </span>
-                          {source.boardField && (
-                            <span className="shrink-0 text-[12px] text-[var(--c-muted)]">
-                              {formatValue(
-                                source.boardField,
-                                r.values[source.boardField.id],
-                              )}
+            {state.objects
+              .filter((o) => o.id !== COMPANIES)
+              .map((o) => {
+                const source = objectSource(state, config, o);
+                const rows = linked.filter((r) => r.object === o.id);
+                return (
+                  <section key={o.id}>
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="text-[14px] font-semibold">{o.label}</h3>
+                      <PillButton
+                        aria-label={`Add ${source.single} for ${deal.name}`}
+                        onClick={() => openNew(o.id, { [PERSON]: deal.id })}
+                      >
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                        Add
+                      </PillButton>
+                    </div>
+                    <ul className="mt-2 space-y-2">
+                      {rows.map((r) => (
+                        <li key={r.id}>
+                          <button
+                            type="button"
+                            onClick={() => openRecord(r.id)}
+                            className="flex min-h-12 w-full items-center justify-between gap-3 rounded-[calc(var(--c-r)*0.6)] bg-[var(--c-bg)] px-3.5 py-2 text-left text-[14px] focus-visible:outline-2 focus-visible:outline-[var(--c-ink)]"
+                          >
+                            <span className="min-w-0 truncate font-medium">
+                              {titleOf(source, r)}
                             </span>
-                          )}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  {!rows.length && (
-                    <p className="mt-1 text-[13px] text-[var(--c-muted)]">
-                      None yet.
-                    </p>
-                  )}
-                </section>
-              );
-            })}
+                            {source.boardField && (
+                              <span className="shrink-0 text-[12px] text-[var(--c-muted)]">
+                                {formatValue(
+                                  source.boardField,
+                                  r.values[source.boardField.id],
+                                )}
+                              </span>
+                            )}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    {!rows.length && (
+                      <p className="mt-1 text-[13px] text-[var(--c-muted)]">
+                        None yet.
+                      </p>
+                    )}
+                  </section>
+                );
+              })}
           </div>
+        )}
+
+        {tab === "files" && (
+          <FileList
+            owner={deal.id}
+            name={deal.name}
+            state={state}
+            change={change}
+            notify={notify}
+            files={files}
+          />
         )}
 
         {tab === "tasks" && (
@@ -380,7 +425,10 @@ export function RecordPanel({
   config,
   state,
   change,
+  notify,
+  files,
   openDeal,
+  openNew,
   close,
 }: PanelProps & { record: ObjectRecord }) {
   const object = state.objects.find((o) => o.id === record.object);
@@ -388,6 +436,12 @@ export function RecordPanel({
   const source = objectSource(state, config, object);
   const person = state.deals.find((d) => d.id === record.dealId);
   const title = titleOf(source, record);
+  const people =
+    object.id === COMPANIES
+      ? state.deals.filter(
+          (d) => companyKey(d.company) === companyKey(record.values.name),
+        )
+      : [];
   return (
     <div className="p-5 sm:p-6">
       <PanelHead title={title} note={object.single} close={close} />
@@ -396,11 +450,62 @@ export function RecordPanel({
           key={record.id}
           fields={source.fields}
           get={(id) => source.get(record, id)}
-          onSave={(field, value) =>
-            change((s) => source.set(s, record.id, field, value))
-          }
+          onSave={(field, value) => {
+            const why = source.refuse?.(record.id, field, value);
+            if (why) {
+              notify(why);
+              return false;
+            }
+            change((s) => source.set(s, record.id, field, value));
+          }}
         />
       </div>
+      {object.id === COMPANIES && (
+        <section className="mt-6">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-[14px] font-semibold">{cap(config.people)}</h3>
+            <PillButton
+              aria-label={`Add ${config.person} at ${title}`}
+              onClick={() => openNew("deals", { company: title })}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add
+            </PillButton>
+          </div>
+          <ul className="mt-2 space-y-2">
+            {people.map((d) => (
+              <li key={d.id}>
+                <button
+                  type="button"
+                  onClick={() => openDeal(d.id)}
+                  className="flex min-h-12 w-full items-center gap-3 rounded-[calc(var(--c-r)*0.6)] bg-[var(--c-bg)] px-3.5 py-2 text-left text-[14px] focus-visible:outline-2 focus-visible:outline-[var(--c-ink)]"
+                >
+                  <Avatar name={d.name} size={30} />
+                  <span className="min-w-0 flex-1 truncate font-medium">
+                    {d.name}
+                  </span>
+                  <span className="shrink-0 tabular-nums">{usd(d.value)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {!people.length && (
+            <p className="mt-1 text-[13px] text-[var(--c-muted)]">None yet.</p>
+          )}
+        </section>
+      )}
+      <section className="mt-6">
+        <h3 className="mb-2 text-[14px] font-semibold">Files</h3>
+        <FileList
+          key={record.id}
+          owner={record.id}
+          name={title}
+          state={state}
+          change={change}
+          notify={notify}
+          files={files}
+        />
+      </section>
       <div className="mt-6 flex gap-2">
         {person && (
           <PillButton

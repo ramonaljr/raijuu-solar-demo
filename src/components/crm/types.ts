@@ -11,12 +11,7 @@ export interface CrmDealMessage {
 }
 
 export type FieldType =
-  | "text"
-  | "number"
-  | "money"
-  | "date"
-  | "choice"
-  | "yesno";
+  "text" | "number" | "money" | "date" | "choice" | "yesno";
 
 /** Dates are stored as YYYY-MM-DD. */
 export type FieldValue = string | number | boolean | null | undefined;
@@ -31,6 +26,8 @@ export interface FieldDef {
   choices?: { value: string; label: string }[];
   /** Offered while typing, for text fields such as the owner */
   suggest?: string[];
+  /** Worked out from other records, so nobody can type in it */
+  computed?: boolean;
 }
 
 export type FieldValues = Record<string, FieldValue>;
@@ -84,6 +81,17 @@ export interface ObjectRecord {
   values: FieldValues;
 }
 
+/** What the CRM knows about an attached file. The file itself is in the FileStore. */
+export interface CrmFile {
+  id: string;
+  /** The person or record it is attached to */
+  owner: string;
+  name: string;
+  type: string;
+  size: number;
+  at: number;
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -93,13 +101,7 @@ export interface Task {
 }
 
 export type FilterOp =
-  | "is"
-  | "isNot"
-  | "contains"
-  | "more"
-  | "less"
-  | "empty"
-  | "filled";
+  "is" | "isNot" | "contains" | "more" | "less" | "empty" | "filled";
 
 export interface Filter {
   field: string;
@@ -128,8 +130,7 @@ export interface SavedView extends ListSettings {
 }
 
 export type RuleTrigger =
-  | { type: "created" }
-  | { type: "stage"; stage: string };
+  { type: "created" } | { type: "stage"; stage: string };
 
 export type RuleAction =
   | { type: "task"; title: string; days: number }
@@ -137,18 +138,61 @@ export type RuleAction =
   | { type: "owner"; owner: string }
   | { type: "stage"; stage: string };
 
+export type WaitUnit = "minutes" | "hours" | "days";
+
+/** One line of an automation. "check" stops the rest when the person does not match. */
+export type RuleStep =
+  | RuleAction
+  | { type: "wait"; amount: number; unit: WaitUnit }
+  | { type: "check"; filter: Filter };
+
 export interface Rule {
   id: string;
   on: boolean;
   when: RuleTrigger;
   if?: Filter;
-  then: RuleAction;
+  steps: RuleStep[];
   runs: number;
+}
+
+/** An automation that is paused for one person */
+export interface Wait {
+  id: string;
+  rule: string;
+  dealId: string;
+  /** What is left to do, as it was when the wait began */
+  steps: RuleStep[];
+  until: number;
+}
+
+export type WidgetType = "number" | "bar" | "donut" | "line" | "list";
+
+/** One chart on a dashboard */
+export interface Widget {
+  id: string;
+  type: WidgetType;
+  /** Left empty, the chart names itself */
+  title: string;
+  /** "deals" or an object id */
+  scope: string;
+  measure: "count" | "sum" | "avg";
+  /** The number to add up or average */
+  field?: string;
+  /** The field that splits the chart into bars, slices or months */
+  group?: string;
+  filters: Filter[];
+  wide: boolean;
+}
+
+export interface Dashboard {
+  id: string;
+  name: string;
+  widgets: Widget[];
 }
 
 /** Everything the CRM saves. */
 export interface CrmState {
-  version: 1;
+  version: 2;
   deals: CrmDeal[];
   /** What the form last sent for each lead, so edits and deletes are not undone */
   seen: Record<string, string>;
@@ -159,6 +203,10 @@ export interface CrmState {
   tasks: Task[];
   views: SavedView[];
   rules: Rule[];
+  waits: Wait[];
+  files: CrmFile[];
+  /** Missing until the starter dashboard is made */
+  dashboards?: Dashboard[];
 }
 
 export interface CrmStageConfig {
@@ -207,6 +255,11 @@ export interface CrmConfig<L extends { id: string }> {
   objects: ObjectDef[];
   /** Sample records. `person` is matched to a sample lead by name. */
   records: () => { object: string; person?: string; values: FieldValues }[];
+  /** Extra company fields for this industry, and sample companies. `people` are sample leads, by name. */
+  companies: {
+    fields: FieldDef[];
+    records: () => { name: string; people?: string[]; values: FieldValues }[];
+  };
   rules: Omit<Rule, "id" | "on" | "runs">[];
   toDeal: (lead: L) => CrmDeal;
   /** Builds the nth sample lead, in the first stage */

@@ -5,7 +5,9 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
   Archive,
   Boxes,
+  Building2,
   CalendarDays,
+  ChartColumn,
   ClipboardList,
   FileText,
   LayoutGrid,
@@ -22,10 +24,20 @@ import {
   Zap,
 } from "lucide-react";
 import { CommandMenu, type Command } from "./command-menu";
+import { Dashboards } from "./dashboards";
 import { DealPanel, NewPanel, RecordPanel } from "./panels";
 import { Settings } from "./settings-view";
 import { dealSource, newRecord, objectSource, titleOf } from "./sources";
-import { addDeal, addRecord, formatValue, moveDeal, newDeal } from "./store";
+import {
+  COMPANIES,
+  addDeal,
+  addRecord,
+  companyStart,
+  findCompany,
+  formatValue,
+  moveDeal,
+  newDeal,
+} from "./store";
 import { Tasks } from "./tasks-view";
 import { PillButton, needsReply } from "./ui";
 import { useCrm } from "./use-crm";
@@ -56,6 +68,7 @@ type NavItem = { id: CrmView; label: string; icon: typeof Users };
 
 const BEFORE: NavItem[] = [
   { id: "overview", label: "Overview", icon: LayoutGrid },
+  { id: "dashboards", label: "Dashboards", icon: ChartColumn },
   { id: "pipeline", label: "Pipeline", icon: Kanban },
 ];
 const AFTER: NavItem[] = [
@@ -75,6 +88,7 @@ const SCREENS: Record<
   (props: ViewProps) => React.ReactNode
 > = {
   overview: Overview,
+  dashboards: Dashboards,
   pipeline: Pipeline,
   contacts: Contacts,
   tasks: Tasks,
@@ -112,8 +126,19 @@ export function CrmShell<L extends { id: string }>({
   const timers = useRef<number[]>([]);
 
   const notify = (text: string) => setNotice({ text });
-  const crm = useCrm(config, leads, () =>
-    notify("This browser could not save the change. It lasts until you leave."),
+  const crm = useCrm(
+    config,
+    leads,
+    () =>
+      notify(
+        "This browser could not save the change. It lasts until you leave.",
+      ),
+    (names) =>
+      notify(
+        names.length === 1
+          ? `A waiting automation carried on for ${names[0]}`
+          : `Waiting automations carried on for ${names.length} ${config.people}`,
+      ),
   );
   const { state } = crm;
 
@@ -178,14 +203,29 @@ export function CrmShell<L extends { id: string }>({
   const { deals } = state;
   const selected = deals.find((d) => d.id === selectedId) ?? deals[0] ?? null;
   const waiting = deals.filter(needsReply).length;
-  const objects = state.objects.map(
-    (o, i): NavItem => ({
+  const objects = state.objects
+    .filter((o) => o.id !== COMPANIES)
+    .map((o, i): NavItem => ({
       id: `object:${o.id}`,
       label: o.label,
       icon: OBJECT_ICONS[i % OBJECT_ICONS.length],
-    }),
-  );
-  const nav = [...BEFORE, ...objects, ...AFTER];
+    }));
+  const nav = [
+    ...BEFORE,
+    ...objects,
+    ...AFTER.flatMap((v) =>
+      v.id === "contacts"
+        ? [
+            v,
+            {
+              id: `object:${COMPANIES}`,
+              label: "Companies",
+              icon: Building2,
+            } as NavItem,
+          ]
+        : v,
+    ),
+  ];
   const top = [...BEFORE, ...objects.slice(0, 2), ...AFTER.slice(0, 2)];
   const object = state.objects.find((o) => view === `object:${o.id}`);
   const record =
@@ -238,6 +278,7 @@ export function CrmShell<L extends { id: string }>({
     go: setView,
     change,
     notify,
+    files: crm.files,
     addSample,
     reset: () => {
       void crm.reset().then(() => {
@@ -260,12 +301,26 @@ export function CrmShell<L extends { id: string }>({
         single={source.single}
         // A form sets the source and the time. By hand, they are rarely known yet.
         fields={source.fields.filter(
-          (f) => target || !["slot", "source", "score"].includes(f.id),
+          (f) =>
+            !f.computed &&
+            (target || !["slot", "source", "score"].includes(f.id)),
         )}
-        start={target ? values : { stage: state.stages[0].id, ...values }}
+        start={
+          target?.id === COMPANIES
+            ? { ...companyStart(target), ...values }
+            : target
+              ? values
+              : { stage: state.stages[0].id, ...values }
+        }
         close={close}
         onCreate={(all) => {
-          if (target) {
+          const same =
+            target?.id === COMPANIES &&
+            findCompany(state, all[target.fields[0].id]);
+          if (same) {
+            notify(`You already have ${same.values.name}`);
+            setPanel({ type: "record", id: same.id });
+          } else if (target) {
             const made = newRecord(target.id, all);
             change((s) => addRecord(s, made), `Added ${source.single}`);
             setPanel({ type: "record", id: made.id });
@@ -326,6 +381,36 @@ export function CrmShell<L extends { id: string }>({
   const greeting =
     hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
+  const noticeBar = (
+    <div
+      role="status"
+      className="pointer-events-none fixed inset-x-0 top-20 z-[60] flex justify-center px-4"
+    >
+      <AnimatePresence mode="wait">
+        {notice && (
+          <motion.div
+            key={notice.text}
+            exit={{ opacity: 0, y: -10, transition: { duration: 0.18 } }}
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="flex items-center gap-4 rounded-[var(--c-p)] bg-[var(--c-a)] px-5 py-3 text-[14px] font-medium text-[var(--c-a-ink)] shadow-[0_14px_34px_-12px_rgba(0,0,0,0.5)]"
+          >
+            {notice.text}
+            {notice.undo && (
+              <button
+                type="button"
+                onClick={undo}
+                className="pointer-events-auto -my-2 min-h-9 font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-current"
+              >
+                Undo
+              </button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+
   return (
     <MotionConfig reducedMotion="user">
       <div data-crm style={themeVars(config.theme)} className={FRAME}>
@@ -343,7 +428,7 @@ export function CrmShell<L extends { id: string }>({
                 type="button"
                 aria-current={view === v.id ? "page" : undefined}
                 onClick={() => setView(v.id)}
-                className={`relative min-h-10 min-w-0 truncate whitespace-nowrap rounded-[var(--c-p)] px-3 text-[14px] font-medium transition-colors xl:px-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--c-ink)] ${view === v.id ? "text-[var(--c-dark-ink)]" : "hover:bg-[var(--c-card)]"}`}
+                className={`${v.id === "dashboards" ? "max-xl:hidden" : ""} relative min-h-10 min-w-0 truncate whitespace-nowrap rounded-[var(--c-p)] px-3 text-[14px] font-medium transition-colors xl:px-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--c-ink)] ${view === v.id ? "text-[var(--c-dark-ink)]" : "hover:bg-[var(--c-card)]"}`}
               >
                 {view === v.id && (
                   <motion.span
@@ -475,33 +560,7 @@ export function CrmShell<L extends { id: string }>({
           </AnimatePresence>
         </div>
 
-        <div
-          role="status"
-          className="pointer-events-none fixed inset-x-0 top-20 z-[60] flex justify-center px-4"
-        >
-          <AnimatePresence mode="wait">
-            {notice && (
-              <motion.div
-                key={notice.text}
-                exit={{ opacity: 0, y: -10, transition: { duration: 0.18 } }}
-                initial={{ opacity: 0, y: -10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="flex items-center gap-4 rounded-[var(--c-p)] bg-[var(--c-a)] px-5 py-3 text-[14px] font-medium text-[var(--c-a-ink)] shadow-[0_14px_34px_-12px_rgba(0,0,0,0.5)]"
-              >
-                {notice.text}
-                {notice.undo && (
-                  <button
-                    type="button"
-                    onClick={undo}
-                    className="pointer-events-auto -my-2 min-h-9 font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-current"
-                  >
-                    Undo
-                  </button>
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+        {!panel && noticeBar}
 
         <dialog
           ref={dialog}
@@ -512,6 +571,8 @@ export function CrmShell<L extends { id: string }>({
           }}
           className="crm-panel fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-full max-w-[460px] overflow-y-auto overscroll-contain bg-[var(--c-card)] p-0 text-[var(--c-ink)] backdrop:bg-black/45"
         >
+          {/* An open panel covers the page, so it shows the notices itself */}
+          {panel && noticeBar}
           {panel?.type === "deal" && selected && (
             <DealPanel
               key={selected.id}

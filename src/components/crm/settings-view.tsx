@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { FieldInput } from "./fields";
+import { companyTotals } from "./sources";
 import {
+  COMPANIES,
   addObject,
   removeField,
   removeObject,
@@ -62,21 +64,28 @@ export function Settings({ config, state, change, notify, reset }: ViewProps) {
           title={o.label}
           note={`${state.records.filter((r) => r.object === o.id).length} saved`}
           action={
-            <PillButton
-              aria-label={`Delete ${o.label}`}
-              onClick={() =>
-                change((s) => removeObject(s, o.id), `Deleted ${o.label}`)
-              }
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-              Delete
-            </PillButton>
+            // People link to companies, so that record type always stays
+            o.id !== COMPANIES && (
+              <PillButton
+                aria-label={`Delete ${o.label}`}
+                onClick={() =>
+                  change((s) => removeObject(s, o.id), `Deleted ${o.label}`)
+                }
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                Delete
+              </PillButton>
+            )
           }
         >
           <Fields
             scope={o.id}
             fields={o.fields}
-            taken={[config.person]}
+            taken={
+              o.id === COMPANIES
+                ? companyTotals(config).map((f) => f.label)
+                : [config.person]
+            }
             keepFirst
             change={change}
             notify={notify}
@@ -108,8 +117,8 @@ export function Settings({ config, state, change, notify, reset }: ViewProps) {
       </Card>
       <Card title="Your data">
         <p className="text-[14px] leading-relaxed text-[var(--c-muted)]">
-          This is a demo with sample {config.people}. Your changes are saved in
-          this browser only and are not sent anywhere.
+          This is a demo with sample {config.people}. Your changes and files are
+          saved in this browser only and are not sent anywhere.
         </p>
         <PillButton className="mt-4" onClick={reset}>
           <RotateCcw className="h-4 w-4" aria-hidden="true" />
