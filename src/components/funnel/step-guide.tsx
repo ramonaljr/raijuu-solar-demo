@@ -75,7 +75,11 @@ export function StepHeading({
     if (!heading || !ready.current) return;
     heading.focus({ preventScroll: true });
     const { top } = heading.getBoundingClientRect();
-    if (top >= HEADER_PX && top <= window.innerHeight * 0.6) return;
+    if (top >= HEADER_PX && top <= window.innerHeight * 0.6) {
+      // Stop a scroll that is still running, or it carries the heading away.
+      window.scrollTo({ top: window.scrollY, behavior: "instant" });
+      return;
+    }
     const reduced = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
