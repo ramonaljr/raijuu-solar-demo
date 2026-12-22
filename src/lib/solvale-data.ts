@@ -28,25 +28,25 @@ export const BRAND = {
 export const BASE_PATH = "/solar-demo";
 
 export const MEDIA = {
-  HERO_POSTER: `${BASE_PATH}/media/hero-poster.jpg`,
+  HERO_POSTER: `${BASE_PATH}/media/hero-poster.webp`,
   HERO_VIDEO: `${BASE_PATH}/media/hero-scrub.mp4`,
-  BATTERY_IMAGE: `${BASE_PATH}/media/battery-unit.jpg`,
-  COMMERCIAL_IMAGE: `${BASE_PATH}/media/commercial-array.jpg`,
-  EVENING_IMAGE: `${BASE_PATH}/media/evening-home.jpg`,
+  BATTERY_IMAGE: `${BASE_PATH}/media/battery-unit.webp`,
+  COMMERCIAL_IMAGE: `${BASE_PATH}/media/commercial-array.webp`,
+  EVENING_IMAGE: `${BASE_PATH}/media/evening-home.webp`,
   STOCK_AERIAL_VIDEO: `${BASE_PATH}/media/stock-solar-aerial.mp4`,
   STOCK_AERIAL_SCRUB_VIDEO: `${BASE_PATH}/media/stock-solar-aerial-scrub.mp4`,
-  STOCK_AERIAL_POSTER: `${BASE_PATH}/media/stock-aerial-poster.jpg`,
+  STOCK_AERIAL_POSTER: `${BASE_PATH}/media/stock-aerial-poster.webp`,
   STOCK_PANELS_VIDEO: `${BASE_PATH}/media/stock-solar-panels.mp4`,
-  STOCK_PANELS_POSTER: `${BASE_PATH}/media/stock-panels-poster.jpg`,
-  INSTALLER_ROOF: `${BASE_PATH}/media/stock-installer-roof.jpg`,
-  ROOF_ROWS: `${BASE_PATH}/media/stock-roof-rows.jpg`,
-  COMMERCIAL_GLASS: `${BASE_PATH}/media/stock-commercial-glass.jpg`,
-  MODERN_SOLAR_HOME: `${BASE_PATH}/media/stock-modern-solar-home.jpg`,
-  EV_HOME: `${BASE_PATH}/media/stock-ev-home.jpg`,
-  EV_CABLE: `${BASE_PATH}/media/stock-ev-cable.jpg`,
-  AVATAR_1: `${BASE_PATH}/media/avatar-1.jpg`,
-  AVATAR_2: `${BASE_PATH}/media/avatar-2.jpg`,
-  AVATAR_3: `${BASE_PATH}/media/avatar-3.jpg`,
+  STOCK_PANELS_POSTER: `${BASE_PATH}/media/stock-panels-poster.webp`,
+  INSTALLER_ROOF: `${BASE_PATH}/media/stock-installer-roof.webp`,
+  ROOF_ROWS: `${BASE_PATH}/media/stock-roof-rows.webp`,
+  COMMERCIAL_GLASS: `${BASE_PATH}/media/stock-commercial-glass.webp`,
+  MODERN_SOLAR_HOME: `${BASE_PATH}/media/stock-modern-solar-home.webp`,
+  EV_HOME: `${BASE_PATH}/media/stock-ev-home.webp`,
+  EV_CABLE: `${BASE_PATH}/media/stock-ev-cable.webp`,
+  AVATAR_1: `${BASE_PATH}/media/avatar-1.webp`,
+  AVATAR_2: `${BASE_PATH}/media/avatar-2.webp`,
+  AVATAR_3: `${BASE_PATH}/media/avatar-3.webp`,
 } as const;
 
 export type MediaAssetPath = (typeof MEDIA)[keyof typeof MEDIA];
@@ -125,11 +125,10 @@ export const SOLAR_CALCULATOR_CONFIG = {
     residential: 12800,
     commercial: 11400,
   },
-  federalTaxCreditRate: 0.3,
   annualUtilityEscalation: 0.035,
   co2KgPerKwh: 0.39,
   disclaimer:
-    "Illustrative concept estimate assuming blended utility rates, roof irradiance, and 30% federal tax credit. Verify eligibility with a licensed tax advisor and site audit.",
+    "Illustrative concept estimate assuming blended utility rates and roof sunlight. No tax credit is included, because the federal credit for home solar ended on December 31, 2025. A site visit sets the final price.",
 } as const;
 
 export interface SolarEstimateInput {
@@ -151,8 +150,6 @@ export interface SolarEstimateResult {
   annualProductionKwh: number;
   offsetPct: number;
   estimatedGrossCostUsd: number;
-  estimatedIncentiveUsd: number;
-  estimatedNetCostUsd: number;
   estimatedMonthlySavingsUsd: number;
   estimatedAnnualSavingsUsd: number;
   paybackYears: number;
@@ -199,10 +196,6 @@ export function estimateSolarSystem({
   const storageCost =
     batteryCount * SOLAR_CALCULATOR_CONFIG.batteryPackCostUsd[propertyType];
   const estimatedGrossCostUsd = Math.round(arrayCost + storageCost);
-  const estimatedIncentiveUsd = Math.round(
-    estimatedGrossCostUsd * SOLAR_CALCULATOR_CONFIG.federalTaxCreditRate
-  );
-  const estimatedNetCostUsd = estimatedGrossCostUsd - estimatedIncentiveUsd;
 
   const annualBillUsd = clampedBill * 12;
   const batteryArbitrageBonus = includeBattery ? 0.05 : 0;
@@ -211,7 +204,7 @@ export function estimateSolarSystem({
   const estimatedMonthlySavingsUsd = Math.round(estimatedAnnualSavingsUsd / 12);
 
   const paybackYears = Number(
-    Math.max(4.5, Math.min(14.5, estimatedNetCostUsd / Math.max(1, estimatedAnnualSavingsUsd))).toFixed(1)
+    (estimatedGrossCostUsd / Math.max(1, estimatedAnnualSavingsUsd)).toFixed(1)
   );
 
   let cumulativeSavings = 0;
@@ -220,7 +213,7 @@ export function estimateSolarSystem({
       estimatedAnnualSavingsUsd *
       Math.pow(1 + SOLAR_CALCULATOR_CONFIG.annualUtilityEscalation, year);
   }
-  const twentyFiveYearSavingsUsd = Math.round(cumulativeSavings - estimatedNetCostUsd);
+  const twentyFiveYearSavingsUsd = Math.round(cumulativeSavings - estimatedGrossCostUsd);
   const co2OffsetTonsPerYear = Number(
     ((annualProductionKwh * SOLAR_CALCULATOR_CONFIG.co2KgPerKwh) / 1000).toFixed(1)
   );
@@ -237,8 +230,6 @@ export function estimateSolarSystem({
     annualProductionKwh,
     offsetPct,
     estimatedGrossCostUsd,
-    estimatedIncentiveUsd,
-    estimatedNetCostUsd,
     estimatedMonthlySavingsUsd,
     estimatedAnnualSavingsUsd,
     paybackYears,
@@ -582,9 +573,9 @@ export const INSIGHTS_POSTS: InsightPost[] = [
     category: "Incentives",
     readTime: "4 min read",
     date: "Dec 04, 2026",
-    title: "Tax credits, net metering & commercial demand savings",
+    title: "Net metering, demand charges & what still pays back",
     excerpt:
-      "A plain-English breakdown of federal credits, utility buyback structures, and commercial payback timelines.",
+      "A plain-English look at utility buyback, demand charges, and payback now that the federal home solar credit has ended.",
     keyTakeaway:
       "Commercial operators can stack demand-charge shaving with accelerated depreciation schedules to compress typical payback windows under 6.5 years.",
     body: [
@@ -774,9 +765,9 @@ export const FAQS: FaqItem[] = [
   },
   {
     id: "faq-credits",
-    question: "How do tax credits and utility buyback programs work?",
+    question: "Is there still a tax credit for home solar?",
     answer:
-      "Our calculator models an illustrative 30% federal tax credit alongside typical net-metering export rates. Because eligibility depends on tax liability and property type, we provide a transparent cash, financing, and commercial depreciation breakdown before contract.",
+      "No. The 30% federal credit for home solar ended for systems finished after December 31, 2025, so our estimates leave it out. Some businesses may still qualify for federal incentives, and utility buyback programs vary. We show you the full cost before you sign, and your tax advisor can confirm what applies to you.",
   },
   {
     id: "faq-battery",
@@ -1516,7 +1507,7 @@ export const CRM_INITIAL_LEADS: CrmLead[] = [
         id: "brent-sys-2",
         sender: "system",
         author: "Proposal Engine",
-        text: "PDF CAD proposal ($35,900 gross / $25,130 after 30% est. credit) opened by Brent · 2m 44s read time.",
+        text: "PDF CAD proposal ($35,900 total) opened by Brent · 2m 44s read time.",
         timestamp: "3h ago",
       },
       {

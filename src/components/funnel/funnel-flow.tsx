@@ -13,9 +13,14 @@ import {
   Lock,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
   Sun,
 } from "lucide-react";
+import {
+  StepHeading,
+  StepPrompt,
+  focusFirstInvalid,
+  useStepGuide,
+} from "@/components/funnel/step-guide";
 import { NextSteps } from "@/components/crm/next-steps";
 import { CRM_LOOK } from "@/components/funnel/crm-dashboard";
 import { useHostBrand } from "@/lib/use-host-brand";
@@ -117,6 +122,13 @@ const STEP_LABELS = [
   "Contact",
 ] as const;
 
+/** What each step needs before the homeowner can move on */
+const STEP_QUESTIONS: Record<string, string>[] = [
+  { property: "a property type", ownership: "who owns the roof" },
+  { bill: "your monthly bill" },
+  { roof: "your roof exposure", storage: "an energy goal", timeline: "a timeline" },
+];
+
 export interface SubmissionSnapshot {
   answers: SolarLeadAnswers;
   scoring: LeadScoreResult;
@@ -146,6 +158,8 @@ export function FunnelFlow({
     setMounted(true);
   }, []);
 
+  const guide = useStepGuide();
+  const { pick } = guide;
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState(1);
 
@@ -164,7 +178,7 @@ export function FunnelFlow({
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [zipCode, setZipCode] = useState("78746");
+  const [zipCode, setZipCode] = useState("");
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   const [submission, setSubmission] = useState<SubmissionSnapshot | null>(null);
@@ -233,12 +247,17 @@ export function FunnelFlow({
       seededParts.push("with battery");
     }
 
+    if (["commercial", "new-construction", "residential"].includes(rawType?.toLowerCase() ?? "")) pick("property");
+    if (seededParts.some((part) => part.endsWith("/mo bill"))) pick("bill");
+    if (seededParts.includes("mixed shade") || seededParts.includes("full sun")) pick("roof");
+    if (rawBattery === "0" || rawBattery === "1") pick("storage");
+
     if (seededParts.length > 0) {
       setPreseededNote(
         `Pre-filled from calculator: ${seededParts.join(" · ")}`,
       );
     }
-  }, [searchParams]);
+  }, [searchParams, pick]);
 
   const liveEstimate = useMemo(
     () =>
@@ -260,11 +279,13 @@ export function FunnelFlow({
 
   function handleSelectBillTier(tier: FunnelBillTier) {
     setBillTier(tier);
+    guide.pick("bill");
     setExactBillUsd(BILL_MIDPOINTS[tier]);
   }
 
   function handleExactBillChange(value: number) {
     setExactBillUsd(value);
+    guide.pick("bill");
     setBillTier(billNumberToTier(value));
   }
 
@@ -290,8 +311,13 @@ export function FunnelFlow({
       errors.phone = "Please enter a valid phone number.";
     }
 
+    if (!/^\d{5}(-\d{4})?$/.test(zipCode.trim())) {
+      errors.zipCode = "Please enter a 5-digit ZIP code.";
+    }
+
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
+      focusFirstInvalid(event.currentTarget);
       return;
     }
 
@@ -307,7 +333,7 @@ export function FunnelFlow({
       fullName: fullName.trim(),
       email: email.trim(),
       phone: phone.trim(),
-      zipCode: zipCode.trim() || "78746",
+      zipCode: zipCode.trim(),
     };
 
     const scoring = scoreSolarLead(answers);
@@ -354,6 +380,8 @@ export function FunnelFlow({
     setSelectedTime("");
     setDirection(-1);
     setStep(0);
+    setPreseededNote(null);
+    guide.reset();
   }
 
   const activeDay = slotDays.find((d) => d.id === selectedDayId) ?? slotDays[0];
@@ -380,20 +408,6 @@ export function FunnelFlow({
   if (submission) {
     const firstName =
       submission.answers.fullName.trim().split(/\s+/)[0] || "there";
-    const tierBadgeClass =
-      submission.scoring.tier === "Hot"
-        ? "border-solar-amber/50 bg-[#d6f9e9] text-[#00693f]"
-        : submission.scoring.tier === "Warm"
-          ? "border-emerald-400/35 bg-emerald-400/10 text-[#00693f]"
-          : "border-line bg-surface text-obsidian";
-
-    const fitLabel =
-      submission.scoring.tier === "Hot"
-        ? "Priority Fit"
-        : submission.scoring.tier === "Warm"
-          ? "Strong Fit"
-          : "Early Research";
-
     return (
       <motion.div
         initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
@@ -406,24 +420,18 @@ export function FunnelFlow({
           <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-2xl">
               <div className="flex flex-wrap items-center gap-2.5">
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-medium tabular-nums ${tierBadgeClass}`}
-                >
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  {submission.scoring.score} / 100 · {fitLabel}
-                </span>
                 <span className="rounded-full border border-line bg-canvas px-3 py-1 text-[12px] text-muted-ink">
                   Demo Result
                 </span>
               </div>
 
-              <h2 className="mt-4 text-2xl font-semibold tracking-[-0.025em] text-obsidian sm:text-3xl">
+              <StepHeading ready={guide.ready} className="mt-4 text-2xl font-semibold tracking-[-0.025em] text-obsidian sm:text-3xl">
                 {firstName}, your roof qualifies for a{" "}
                 <span className="text-[#00693f]">
                   {submission.scoring.recommendedSystem}
                 </span>
                 .
-              </h2>
+              </StepHeading>
 
               <p className="mt-2.5 text-sm leading-relaxed text-muted-ink">
                 Estimated savings below are calculated from your{" "}
@@ -433,10 +441,6 @@ export function FunnelFlow({
                 bill in ZIP{" "}
                 <span className="tabular-nums text-obsidian">
                   {submission.answers.zipCode}
-                </span>
-                , routed to{" "}
-                <span className="text-[#00693f]">
-                  {submission.scoring.routingQueue}
                 </span>
                 .
               </p>
@@ -459,7 +463,7 @@ export function FunnelFlow({
                 className="inline-flex shrink-0 items-center justify-center gap-2 rounded-[4px] border border-line bg-obsidian px-4 py-2.5 text-xs font-medium text-white transition-colors hover:bg-obsidian-elevated hover:text-[#00693f]"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                Run another lead
+                Start again
               </button>
             </div>
           </div>
@@ -493,17 +497,6 @@ export function FunnelFlow({
             </div>
           </dl>
 
-          <div className="mt-4 flex flex-wrap gap-2">
-            {submission.scoring.reasons.map((reason) => (
-              <span
-                key={reason}
-                className="inline-flex items-center gap-1.5 rounded-full border border-line bg-canvas px-2.5 py-1 text-[12px] text-obsidian"
-              >
-                <Check className="h-3 w-3 text-[#00693f]" aria-hidden="true" />
-                {reason}
-              </span>
-            ))}
-          </div>
         </section>
 
         {/* Booking Picker + Live Automation Trace */}
@@ -518,8 +511,8 @@ export function FunnelFlow({
               Reserve a 15-minute LiDAR review
             </h3>
             <p className="mt-2 text-xs leading-relaxed text-muted-ink">
-              Simulated calendar picker showing how qualified ad leads self-book
-              right after scoring.
+              Choose a day and time for a designer to go over your roof. This is a
+              demo, so nothing is really booked.
             </p>
 
             {bookedSlotLabel ? (
@@ -562,7 +555,7 @@ export function FunnelFlow({
                     return (
                       <button
                         key={day.id}
-                        type="button"
+                        type="button" aria-pressed={isActive}
                         onClick={() => {
                           setSelectedDayId(day.id);
                           setSelectedTime("");
@@ -594,7 +587,7 @@ export function FunnelFlow({
                       return (
                         <button
                           key={time}
-                          type="button"
+                          type="button" aria-pressed={isSelected}
                           onClick={() => setSelectedTime(time)}
                           className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2.5 text-xs tabular-nums transition-colors ${
                             isSelected
@@ -673,7 +666,7 @@ export function FunnelFlow({
           </div>
 
           <div className="flex items-center gap-3 text-xs text-muted-ink">
-            <span className="hidden items-center gap-1.5 text-[12px] tabular-nums sm:inline-flex">
+            <span className={guide.picked("bill") ? "hidden items-center gap-1.5 text-[12px] tabular-nums sm:inline-flex" : "hidden"}>
               <Sun className="h-3.5 w-3.5 text-[#00693f]" aria-hidden="true" />
               Est. {liveEstimate.systemKw} kW ·{" "}
               {formatUsd(liveEstimate.estimatedAnnualSavingsUsd)}/yr saved
@@ -720,23 +713,24 @@ export function FunnelFlow({
           >
             {step === 0 && (
               <div>
-                <h2 className="text-2xl font-semibold tracking-[-0.025em] text-obsidian sm:text-3xl">
+                <StepHeading ready={guide.ready} className="text-2xl font-semibold tracking-[-0.025em] text-obsidian sm:text-3xl">
                   What kind of property are we sizing?
-                </h2>
+                </StepHeading>
                 <p className="mt-2 text-sm text-muted-ink">
-                  Helps our model choose the right utility rate, racking style,
-                  and tax credit assumptions.
+                  This sets the electricity rate and the type of mounting we plan
+                  for.
                 </p>
 
-                <div className="mt-6 grid gap-3 sm:grid-cols-3">
+                <div role="group" aria-label="Property type" className="mt-6 grid gap-3 sm:grid-cols-3">
                   {FUNNEL_PROPERTY_OPTIONS.map((option) => {
-                    const selected = propertyType === option.value;
+                    const selected = guide.picked("property") && propertyType === option.value;
                     return (
                       <button
                         key={option.value}
-                        type="button"
+                        type="button" aria-pressed={selected}
                         onClick={() => {
                           setPropertyType(option.value);
+                          guide.pick("property");
                           if (option.value === "commercial") {
                             setRoofCondition("flat-commercial");
                           }
@@ -778,14 +772,14 @@ export function FunnelFlow({
 
                 <div className="mt-7 border-t border-line pt-6">
                   <p className="text-[12px] text-muted-ink">Roof ownership</p>
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div role="group" aria-label="Roof ownership" className="mt-3 flex flex-wrap gap-2">
                     {OWNERSHIP_OPTIONS.map((item) => {
-                      const selected = ownership === item.value;
+                      const selected = guide.picked("ownership") && ownership === item.value;
                       return (
                         <button
                           key={item.value}
-                          type="button"
-                          onClick={() => setOwnership(item.value)}
+                          type="button" aria-pressed={selected}
+                          onClick={() => { setOwnership(item.value); guide.pick("ownership"); }}
                           className={`rounded-full border px-4 py-2 text-xs font-medium transition-colors ${
                             selected
                               ? "border-solar-amber bg-solar-amber text-basalt"
@@ -803,21 +797,21 @@ export function FunnelFlow({
 
             {step === 1 && (
               <div>
-                <h2 className="text-2xl font-semibold tracking-[-0.025em] text-obsidian sm:text-3xl">
+                <StepHeading ready={guide.ready} className="text-2xl font-semibold tracking-[-0.025em] text-obsidian sm:text-3xl">
                   What&apos;s your average monthly electric bill?
-                </h2>
+                </StepHeading>
                 <p className="mt-2 text-sm text-muted-ink">
-                  Pick a tier below or fine-tune the exact monthly figure for a
+                  Pick a range below or fine-tune the exact monthly figure for a
                   tighter system estimate.
                 </p>
 
-                <div className="mt-6 grid gap-3 sm:grid-cols-2">
+                <div role="group" aria-label="Monthly bill" className="mt-6 grid gap-3 sm:grid-cols-2">
                   {FUNNEL_BILL_OPTIONS.map((option) => {
-                    const selected = billTier === option.value;
+                    const selected = guide.picked("bill") && billTier === option.value;
                     return (
                       <button
                         key={option.value}
-                        type="button"
+                        type="button" aria-pressed={selected}
                         onClick={() => handleSelectBillTier(option.value)}
                         className={`flex flex-col rounded-xl border p-4 text-left transition-colors ${
                           selected
@@ -853,7 +847,7 @@ export function FunnelFlow({
                       Exact monthly bill (optional)
                     </label>
                     <span className="text-xl font-medium tabular-nums text-[#00693f]">
-                      {formatUsd(exactBillUsd)} / mo
+                      {guide.picked("bill") ? `${formatUsd(exactBillUsd)} / mo` : "Not set"}
                     </span>
                   </div>
                   <input
@@ -870,7 +864,7 @@ export function FunnelFlow({
                   />
                   <div className="mt-2 flex justify-between text-[12px] tabular-nums text-muted-ink">
                     <span>$120</span>
-                    <span>Est. {liveEstimate.systemKw} kW array</span>
+                    <span>{guide.picked("bill") ? `Est. ${liveEstimate.systemKw} kW array` : "Drag to set"}</span>
                     <span>$1,200+</span>
                   </div>
                 </div>
@@ -880,25 +874,24 @@ export function FunnelFlow({
             {step === 2 && (
               <div className="space-y-6">
                 <div>
-                  <h2 className="text-2xl font-semibold tracking-[-0.025em] text-obsidian sm:text-3xl">
+                  <StepHeading ready={guide.ready} className="text-2xl font-semibold tracking-[-0.025em] text-obsidian sm:text-3xl">
                     Roof sunlight, storage goal &amp; timeline
-                  </h2>
+                  </StepHeading>
                   <p className="mt-2 text-sm text-muted-ink">
-                    These three inputs drive your lead score, system sizing, and
-                    how we follow up.
+                    These answers set your system size and your estimate.
                   </p>
                 </div>
 
                 <div>
                   <p className="text-[12px] text-muted-ink">Roof exposure</p>
-                  <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
+                  <div role="group" aria-label="Roof exposure" className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
                     {FUNNEL_ROOF_OPTIONS.map((option) => {
-                      const selected = roofCondition === option.value;
+                      const selected = guide.picked("roof") && roofCondition === option.value;
                       return (
                         <button
                           key={option.value}
-                          type="button"
-                          onClick={() => setRoofCondition(option.value)}
+                          type="button" aria-pressed={selected}
+                          onClick={() => { setRoofCondition(option.value); guide.pick("roof"); }}
                           className={`rounded-xl border p-3.5 text-left transition-colors ${
                             selected
                               ? "border-solar-amber bg-[#d6f9e9]"
@@ -928,14 +921,14 @@ export function FunnelFlow({
                   <p className="text-[12px] text-muted-ink">
                     Battery &amp; energy goal
                   </p>
-                  <div className="mt-2.5 grid gap-2.5 sm:grid-cols-3">
+                  <div role="group" aria-label="Battery and energy goal" className="mt-2.5 grid gap-2.5 sm:grid-cols-3">
                     {FUNNEL_STORAGE_OPTIONS.map((option) => {
-                      const selected = storageGoal === option.value;
+                      const selected = guide.picked("storage") && storageGoal === option.value;
                       return (
                         <button
                           key={option.value}
-                          type="button"
-                          onClick={() => setStorageGoal(option.value)}
+                          type="button" aria-pressed={selected}
+                          onClick={() => { setStorageGoal(option.value); guide.pick("storage"); }}
                           className={`rounded-xl border p-3.5 text-left transition-colors ${
                             selected
                               ? "border-solar-amber bg-[#d6f9e9]"
@@ -956,14 +949,14 @@ export function FunnelFlow({
 
                 <div>
                   <p className="text-[12px] text-muted-ink">Target timeline</p>
-                  <div className="mt-2.5 grid gap-2.5 sm:grid-cols-3">
+                  <div role="group" aria-label="Target timeline" className="mt-2.5 grid gap-2.5 sm:grid-cols-3">
                     {FUNNEL_TIMELINE_OPTIONS.map((option) => {
-                      const selected = timeline === option.value;
+                      const selected = guide.picked("timeline") && timeline === option.value;
                       return (
                         <button
                           key={option.value}
-                          type="button"
-                          onClick={() => setTimeline(option.value)}
+                          type="button" aria-pressed={selected}
+                          onClick={() => { setTimeline(option.value); guide.pick("timeline"); }}
                           className={`rounded-xl border p-3.5 text-left transition-colors ${
                             selected
                               ? "border-solar-amber bg-[#d6f9e9]"
@@ -988,12 +981,11 @@ export function FunnelFlow({
               <form id="funnel-contact-form" onSubmit={handleSubmit} noValidate>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h2 className="text-2xl font-semibold tracking-[-0.025em] text-obsidian sm:text-3xl">
+                    <StepHeading ready={guide.ready} className="text-2xl font-semibold tracking-[-0.025em] text-obsidian sm:text-3xl">
                       Where should we send your instant estimate?
-                    </h2>
+                    </StepHeading>
                     <p className="mt-2 text-sm text-muted-ink">
-                      Send it to see your score, pick a time and follow the
-                      steps.
+                      See your savings, then pick a time to talk it through.
                     </p>
                   </div>
                   <button
@@ -1015,6 +1007,8 @@ export function FunnelFlow({
                     </label>
                     <input
                       id="funnel-name"
+ aria-invalid={Boolean(formErrors.fullName)}
+ aria-describedby={Boolean(formErrors.fullName) ? "funnel-name-error" : undefined}
                       type="text"
                       autoComplete="name"
                       placeholder="Jordan Mercer"
@@ -1031,7 +1025,7 @@ export function FunnelFlow({
                       }`}
                     />
                     {formErrors.fullName && (
-                      <p className="mt-1 text-xs text-red-700">
+                      <p id="funnel-name-error" role="alert" className="mt-1 text-xs text-red-700">
                         {formErrors.fullName}
                       </p>
                     )}
@@ -1042,18 +1036,29 @@ export function FunnelFlow({
                       htmlFor="funnel-zip"
                       className="block text-xs font-medium text-obsidian"
                     >
-                      ZIP code
+                      ZIP code <span className="text-[#00693f]">*</span>
                     </label>
                     <input
                       id="funnel-zip"
+ aria-invalid={Boolean(formErrors.zipCode)}
+ aria-describedby={Boolean(formErrors.zipCode) ? "funnel-zip-error" : undefined}
                       type="text"
                       inputMode="numeric"
                       maxLength={10}
                       placeholder="78746"
                       value={zipCode}
-                      onChange={(e) => setZipCode(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-[13px] tabular-nums text-obsidian placeholder:text-muted-ink outline-none transition-colors focus:border-solar-amber"
+                      onChange={(e) => {
+                        setZipCode(e.target.value);
+                        if (formErrors.zipCode)
+                          setFormErrors((p) => ({ ...p, zipCode: "" }));
+                      }}
+                      className={`mt-1.5 w-full rounded-xl border bg-canvas px-3.5 py-2.5 text-[13px] tabular-nums text-obsidian placeholder:text-muted-ink outline-none transition-colors focus:border-solar-amber ${formErrors.zipCode ? "border-red-500/80" : "border-line"}`}
                     />
+                    {formErrors.zipCode && (
+                      <p id="funnel-zip-error" role="alert" className="mt-1 text-xs text-red-700">
+                        {formErrors.zipCode}
+                      </p>
+                    )}
                   </div>
 
                   <div>
@@ -1065,6 +1070,8 @@ export function FunnelFlow({
                     </label>
                     <input
                       id="funnel-email"
+ aria-invalid={Boolean(formErrors.email)}
+ aria-describedby={Boolean(formErrors.email) ? "funnel-email-error" : undefined}
                       type="email"
                       autoComplete="email"
                       placeholder="jordan@example.com"
@@ -1079,7 +1086,7 @@ export function FunnelFlow({
                       }`}
                     />
                     {formErrors.email && (
-                      <p className="mt-1 text-xs text-red-700">
+                      <p id="funnel-email-error" role="alert" className="mt-1 text-xs text-red-700">
                         {formErrors.email}
                       </p>
                     )}
@@ -1094,6 +1101,8 @@ export function FunnelFlow({
                     </label>
                     <input
                       id="funnel-phone"
+ aria-invalid={Boolean(formErrors.phone)}
+ aria-describedby={Boolean(formErrors.phone) ? "funnel-phone-error" : undefined}
                       type="tel"
                       autoComplete="tel"
                       placeholder="(512) 555-0192"
@@ -1108,7 +1117,7 @@ export function FunnelFlow({
                       }`}
                     />
                     {formErrors.phone && (
-                      <p className="mt-1 text-xs text-red-700">
+                      <p id="funnel-phone-error" role="alert" className="mt-1 text-xs text-red-700">
                         {formErrors.phone}
                       </p>
                     )}
@@ -1133,6 +1142,8 @@ export function FunnelFlow({
           </motion.div>
         </AnimatePresence>
 
+        <StepPrompt className="mt-5 text-red-700">{guide.prompt}</StepPrompt>
+
         {/* Navigation Footer */}
         <div className="mt-8 flex items-center justify-between gap-4 border-t border-line pt-6">
           <button
@@ -1152,7 +1163,9 @@ export function FunnelFlow({
           {step < 3 ? (
             <button
               type="button"
-              onClick={() => goToStep(step + 1)}
+              onClick={() => {
+                if (guide.check(STEP_QUESTIONS[step])) goToStep(step + 1);
+              }}
               className="inline-flex items-center gap-2 rounded-xl bg-solar-amber px-6 py-3 text-sm font-semibold text-basalt transition-colors hover:bg-solar-amber-soft"
             >
               Continue
