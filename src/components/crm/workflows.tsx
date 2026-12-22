@@ -412,10 +412,11 @@ function RuleForm({
               key={i}
               className="space-y-2 rounded-[calc(var(--c-r)*0.6)] bg-[var(--c-card)] p-3"
             >
-              <div className="flex items-center gap-1">
+              {/* On a phone the name gets its own line, or it would be cut off */}
+              <div className="flex flex-wrap items-center gap-1 sm:flex-nowrap">
                 <span
                   aria-hidden="true"
-                  className="w-6 shrink-0 text-center text-[13px] font-semibold"
+                  className="w-6 shrink-0 text-center text-[13px] font-semibold max-sm:mr-auto"
                 >
                   {i + 1}
                 </span>
@@ -432,7 +433,7 @@ function RuleForm({
                       ),
                     )
                   }
-                  className={`${input} font-semibold`}
+                  className={`${input} font-semibold max-sm:order-last`}
                 >
                   {Object.entries(STEPS).map(([id, label]) => (
                     <option key={id} value={id}>
