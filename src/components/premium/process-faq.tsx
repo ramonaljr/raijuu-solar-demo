@@ -9,16 +9,16 @@ import {
   useScroll,
   useTransform,
 } from "motion/react";
-import { ArrowRight, Clock, Phone, Plus, Star, X, Zap } from "lucide-react";
+import { ArrowRight, Clock, Phone, Plus, X, Zap } from "lucide-react";
 import {
   ScrollcraftMagnet,
   ScrollcraftSpotlightCard,
 } from "@/components/premium/scrollcraft-primitives";
+import { ReviewQuilt } from "@/components/premium/review-quilt";
 import {
   BRAND,
   FAQS,
   INSIGHTS_POSTS,
-  REVIEWS,
   type InsightPost,
 } from "@/lib/solvale-data";
 
@@ -281,7 +281,7 @@ export function ProcessFaq() {
         )}
       </AnimatePresence>
 
-      {/* 2. Reviews from our clients (Upgraded with 5 Stars, Portraits & Before→After Delta) */}
+      {/* 2. Reviews from our clients (checkerboard of quotes and job photos) */}
       <section
         id="reviews"
         aria-labelledby="reviews-heading"
@@ -295,98 +295,18 @@ export function ProcessFaq() {
             transition={{ duration: 0.6, ease: EASE }}
             className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between"
           >
-            <div className="max-w-xl">
-              <div className="inline-flex items-center gap-2.5 font-mono text-[12px] font-medium uppercase tracking-[0.16em] text-ink/75">
-                <span
-                  className="h-2.5 w-2.5 rounded-[2px] bg-mint"
-                  aria-hidden="true"
-                />
-                Testimonials
-              </div>
-              <h2
-                id="reviews-heading"
-                className="mt-4 text-[clamp(2.2rem,4vw,3.35rem)] font-semibold leading-[1.06] tracking-[-0.035em] text-ink"
-              >
-                Reviews from our clients
-              </h2>
-            </div>
-
-            <div className="inline-flex items-center gap-2.5 rounded-full border border-line bg-white px-4 py-2 text-xs font-medium text-ink">
-              <div className="flex items-center gap-0.5 text-mint-deep">
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <Star
-                    key={i}
-                    className="h-3.5 w-3.5 fill-mint text-mint-deep"
-                    aria-hidden="true"
-                  />
-                ))}
-              </div>
-              <span className="font-mono font-semibold tabular-nums">4.9 / 5</span>
-              <span className="text-muted-ink">· 180+ verified reviews</span>
-            </div>
+            <h2
+              id="reviews-heading"
+              className="text-[clamp(2.2rem,4vw,3.35rem)] font-semibold leading-[1.06] tracking-[-0.035em] text-ink"
+            >
+              Reviews from our clients
+            </h2>
+            <p className="max-w-xs text-sm leading-relaxed text-muted-ink">
+              Sample reviews, each shown beside the kind of work it describes.
+            </p>
           </motion.div>
 
-          <div className="mt-12 grid gap-6 md:grid-cols-2">
-            {REVIEWS.map((review, idx) => (
-              <motion.figure
-                key={review.id}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.12 }}
-                transition={{ duration: 0.55, delay: idx * 0.06, ease: EASE }}
-                className="flex flex-col justify-between rounded-2xl border border-line bg-white p-7 transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_22px_50px_-28px_rgba(0,0,0,0.2)] sm:p-8"
-              >
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div
-                      className="flex items-center gap-0.5"
-                      aria-label="5 out of 5 stars"
-                    >
-                      {Array.from({ length: 5 }).map((_, starIdx) => (
-                        <Star
-                          key={starIdx}
-                          className="h-4 w-4 fill-mint text-mint-deep"
-                          aria-hidden="true"
-                        />
-                      ))}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex rounded-full bg-obsidian px-3 py-1 font-mono text-[12px] font-medium text-mint tabular-nums">
-                        {review.billDelta}
-                      </span>
-                      <span className="inline-flex rounded-full bg-mint/20 px-3 py-1 font-mono text-[12px] font-semibold uppercase tracking-[0.1em] text-mint-deep tabular-nums">
-                        {review.metric}
-                      </span>
-                    </div>
-                  </div>
-                  <blockquote className="mt-5 text-[18px] font-medium leading-[1.48] tracking-[-0.015em] text-ink sm:text-[19.5px]">
-                    &ldquo;{review.quote}&rdquo;
-                  </blockquote>
-                </div>
-
-                <figcaption className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-                  <div className="flex items-center gap-3">
-                    <img
-                      src={review.avatar}
-                      alt={review.author}
-                      className="h-10 w-10 rounded-full object-cover ring-2 ring-surface"
-                    />
-                    <div>
-                      <div className="text-sm font-semibold text-ink">
-                        {review.author}
-                      </div>
-                      <div className="text-xs text-muted-ink">
-                        {review.role} · {review.location}
-                      </div>
-                    </div>
-                  </div>
-                  <span className="rounded-md bg-canvas px-2.5 py-1 font-mono text-[12px] font-medium text-ink/75 tabular-nums">
-                    {review.system}
-                  </span>
-                </figcaption>
-              </motion.figure>
-            ))}
-          </div>
+          <ReviewQuilt />
         </div>
       </section>
 
