@@ -1106,19 +1106,19 @@ export function buildWebhookPayload(
   const automations =
     scoring.tier === "Hot"
       ? [
-          "ghl.contact.upsert(tags=['solar-hot', 'sms-active'])",
+          "crm.contact.upsert(tags=['solar-hot', 'sms-active'])",
           "n8n.lidar_audit.draft_proposal",
           `twilio.sms.send_instant(to='${answers.phone || "+15125550148"}', recipient='${firstName}')`,
           "slack.notify('#sales-hot-leads')",
         ]
       : scoring.tier === "Warm"
         ? [
-            "ghl.contact.upsert(tags=['solar-warm', 'follow-up-15m'])",
+            "crm.contact.upsert(tags=['solar-warm', 'follow-up-15m'])",
             "n8n.estimate_pdf.queue",
             "twilio.sms.send_soft_intro",
           ]
         : [
-            "ghl.contact.upsert(tags=['solar-nurture', 'edu-drip'])",
+            "crm.contact.upsert(tags=['solar-nurture', 'edu-drip'])",
             "email.send('3-year-payback-guide')",
           ];
 

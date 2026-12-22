@@ -922,12 +922,12 @@ export function Connections({ state, deals, selected }: ViewProps) {
   };
   return (
     <div className="grid gap-3 lg:grid-cols-2">
-      <Card title="GoHighLevel">
+      <Card title="Your own CRM">
         <p className="inline-flex rounded-[var(--c-p)] bg-[var(--c-hi)] px-3 py-1 text-[13px] font-semibold text-[var(--c-hi-ink)]">
           Not connected. Showing sample data.
         </p>
         <p className="mt-4 text-[14px] leading-relaxed text-[var(--c-muted)]">
-          Every stage here lines up with one stage in a GoHighLevel pipeline.
+          Every stage here lines up with one stage in your own CRM.
           Once an account is linked, a finished form can create the contact and
           its deal there.
         </p>
