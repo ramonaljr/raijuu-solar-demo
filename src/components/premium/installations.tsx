@@ -287,7 +287,7 @@ export function Installations() {
               id="projects-heading"
               className="mt-4 text-[clamp(2.2rem,4.2vw,3.45rem)] font-semibold leading-[1.06] tracking-[-0.035em] text-ink"
             >
-              Verified Austin &amp; Hill Country installs
+              Sample Austin &amp; Hill Country installs
             </h2>
           </div>
 

@@ -308,19 +308,26 @@ export function AboutSpaces() {
                     : { opacity: 0, scale: 1.01 }
                 }
                 transition={{ duration: 0.35, ease: EASE }}
-                className="relative aspect-[16/9] min-h-[340px] w-full overflow-hidden md:aspect-[21/9]"
+                className="relative flex min-h-[560px] w-full flex-col justify-between overflow-hidden sm:min-h-[420px] md:min-h-[460px] lg:aspect-[21/9] lg:min-h-0"
               >
                 {activeSpace.mediaType === "video" && mounted && !prefersReducedMotion ? (
                   <video
-                    src={activeSpace.mediaSrc}
                     poster={activeSpace.posterSrc}
                     autoPlay
                     loop
                     muted
                     playsInline
                     preload="metadata"
-                    className="h-full w-full object-cover"
-                  />
+                    className="absolute inset-0 h-full w-full object-cover"
+                  >
+                    {/* Phones get a smaller copy of the same film */}
+                    <source
+                      src={activeSpace.mediaSrc.replace(".mp4", "-phone.mp4")}
+                      type="video/mp4"
+                      media="(max-width: 767px)"
+                    />
+                    <source src={activeSpace.mediaSrc} type="video/mp4" />
+                  </video>
                 ) : (
                   <img
                     src={
@@ -329,7 +336,7 @@ export function AboutSpaces() {
                         : activeSpace.mediaSrc
                     }
                     alt={activeSpace.mediaAlt}
-                    className="h-full w-full object-cover"
+                    className="absolute inset-0 h-full w-full object-cover"
                   />
                 )}
 
@@ -343,7 +350,7 @@ export function AboutSpaces() {
                 />
 
                 {/* Floating Live Telemetry Pill */}
-                <div className="absolute left-5 top-5 z-10 inline-flex items-center gap-2 rounded-full border border-white/15 bg-obsidian/70 px-3.5 py-1.5 font-mono text-[12px] font-medium uppercase tracking-[0.12em] text-white/95 backdrop-blur-md sm:left-8 sm:top-8">
+                <div className="relative z-10 mx-5 mt-5 inline-flex self-start items-center gap-2 rounded-full border border-white/15 bg-obsidian/70 px-3.5 py-1.5 font-mono text-[12px] font-medium uppercase tracking-[0.12em] text-white/95 backdrop-blur-md sm:mx-8 sm:mt-8">
                   <span
                     className="h-2 w-2 rounded-full bg-mint motion-safe:animate-pulse"
                     aria-hidden="true"
@@ -351,7 +358,7 @@ export function AboutSpaces() {
                   <span>{activeSpace.telemetryBadge}</span>
                 </div>
 
-                <div className="absolute inset-x-0 bottom-0 flex flex-col gap-5 p-6 text-white sm:flex-row sm:items-end sm:justify-between sm:p-10">
+                <div className="relative z-10 flex flex-col gap-5 p-6 text-white sm:flex-row sm:items-end sm:justify-between sm:p-10">
                   <div className="max-w-xl">
                     <h3 className="text-2xl font-semibold tracking-[-0.025em] sm:text-3xl">
                       {activeSpace.headline}
