@@ -9,15 +9,15 @@ import {
   useScroll,
   useTransform,
 } from "motion/react";
-import { ArrowRight, Clock, Phone, Plus, X, Zap } from "lucide-react";
+import { ArrowRight, Clock, Phone, X, Zap } from "lucide-react";
 import {
   ScrollcraftMagnet,
   ScrollcraftSpotlightCard,
 } from "@/components/premium/scrollcraft-primitives";
+import { MediaFaq } from "@/components/premium/media-faq";
 import { ReviewQuilt } from "@/components/premium/review-quilt";
 import {
   BRAND,
-  FAQS,
   INSIGHTS_POSTS,
   type InsightPost,
 } from "@/lib/solvale-data";
@@ -28,7 +28,6 @@ export function ProcessFaq() {
   const rawReducedMotion = useReducedMotion() ?? false;
   const [mounted, setMounted] = useState(false);
   const prefersReducedMotion = mounted && rawReducedMotion;
-  const [openFaqId, setOpenFaqId] = useState<string | null>(FAQS[0].id);
   const [activePost, setActivePost] = useState<InsightPost | null>(null);
   const ctaRef = useRef<HTMLElement | null>(null);
 
@@ -320,13 +319,6 @@ export function ProcessFaq() {
           <div className="grid gap-12 lg:grid-cols-12 lg:gap-14">
             {/* Left Sticky Heading + Direct Engineering Desk Card */}
             <div className="lg:sticky lg:top-28 lg:col-span-5 lg:self-start">
-              <div className="inline-flex items-center gap-2.5 font-mono text-[12px] font-medium uppercase tracking-[0.16em] text-ink/75">
-                <span
-                  className="h-2.5 w-2.5 rounded-[2px] bg-mint"
-                  aria-hidden="true"
-                />
-                FAQ
-              </div>
               <h2
                 id="faq-heading"
                 className="mt-4 text-[clamp(2.2rem,3.8vw,3.15rem)] font-semibold leading-[1.06] tracking-[-0.035em] text-ink"
@@ -379,61 +371,7 @@ export function ProcessFaq() {
 
             {/* Right Accordion */}
             <div className="lg:col-span-7">
-              <div className="divide-y divide-line border-y border-line">
-                {FAQS.map((faq) => {
-                  const isOpen = openFaqId === faq.id;
-                  const panelId = `${faq.id}-panel`;
-                  const buttonId = `${faq.id}-button`;
-
-                  return (
-                    <div key={faq.id}>
-                      <h3>
-                        <button
-                          id={buttonId}
-                          type="button"
-                          aria-expanded={isOpen}
-                          aria-controls={panelId}
-                          onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
-                          className="flex w-full items-center justify-between gap-6 py-5 text-left transition-colors hover:text-mint-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint focus-visible:ring-offset-2 sm:py-6"
-                        >
-                          <span className="text-[16px] font-semibold tracking-[-0.015em] text-ink sm:text-[17.5px]">
-                            {faq.question}
-                          </span>
-                          <span
-                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md border transition-all duration-300 ${
-                              isOpen
-                                ? "rotate-45 border-mint bg-mint text-obsidian"
-                                : "border-line bg-white text-ink"
-                            }`}
-                            aria-hidden="true"
-                          >
-                            <Plus className="h-4 w-4" />
-                          </span>
-                        </button>
-                      </h3>
-
-                      <AnimatePresence initial={false}>
-                        {isOpen && (
-                          <motion.div
-                            id={panelId}
-                            role="region"
-                            aria-labelledby={buttonId}
-                            initial={{ opacity: 0, height: 0 }}
-                            animate={{ opacity: 1, height: "auto" }}
-                            exit={{ opacity: 0, height: 0 }}
-                            transition={{ duration: 0.28, ease: EASE }}
-                            className="overflow-hidden"
-                          >
-                            <p className="pb-6 pr-10 text-[15px] leading-relaxed text-muted-ink">
-                              {faq.answer}
-                            </p>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </div>
-                  );
-                })}
-              </div>
+              <MediaFaq />
             </div>
           </div>
         </div>
