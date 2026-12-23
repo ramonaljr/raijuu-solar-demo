@@ -35,7 +35,8 @@ export function ServicesForest() {
 
   const enableHorizontalPan = mounted && isDesktop && !prefersReducedMotion;
 
-  // Dynamically measure exact horizontal rail overflow so pan lands flush
+  // How far the rail has to move for its last card to be fully in view. The rail starts
+  // indented from the stage's left edge, so that indent (offsetLeft) is part of the trip.
   useEffect(() => {
     if (!enableHorizontalPan) {
       setMaxTravel(0);
@@ -46,7 +47,7 @@ export function ServicesForest() {
     if (!stage || !rail) return;
 
     const measure = () => {
-      const overflow = Math.max(0, rail.scrollWidth - stage.clientWidth + 64);
+      const overflow = Math.max(0, rail.offsetLeft + rail.offsetWidth - stage.clientWidth);
       setMaxTravel(overflow);
     };
     measure();
@@ -62,8 +63,9 @@ export function ServicesForest() {
     offset: ["start start", "end end"],
   });
 
-  const railX = useTransform(panProgress, [0.05, 0.95], [0, -maxTravel]);
-  const conduitScaleX = useTransform(panProgress, [0, 0.95], [0.08, 1]);
+  // The last card holds still for the final stretch, so there is time to read it.
+  const railX = useTransform(panProgress, [0.05, 0.86], [0, -maxTravel]);
+  const conduitScaleX = useTransform(panProgress, [0, 0.86], [0.08, 1]);
 
   return (
     <section

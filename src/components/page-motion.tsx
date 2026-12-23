@@ -8,14 +8,17 @@ import { usePathname, useRouter } from "next/navigation";
  *
  * Sections: each block eases in as it enters the bottom of the screen and
  * eases out as it leaves the top, tied to scroll so it also runs backwards.
+ * On the Premium pages the cards of a grid arrive one by one, and their photos
+ * settle into place.
  * Pages: links to another page fade this one out before the next fades in.
  *
- * It writes `translate` and `filter`, never `transform` or `opacity`, so it
+ * It writes `translate`, `scale` and `filter`, never `transform` or `opacity`, so it
  * adds to whatever animation a block already has.
  */
 const LEAVE_MS = 260;
 const RISE = 44;
 const LIFT = -36;
+const ZOOM = 0.12;
 
 interface Block {
   el: HTMLElement;
@@ -23,6 +26,10 @@ interface Block {
   gauge: HTMLElement;
   /** False when a Tailwind translate class already places the block */
   shift: boolean;
+  /** Place in its row, so neighbors follow each other */
+  turn: number;
+  /** A cropped photo that settles while its card arrives */
+  photo: HTMLElement | null;
   /** Our own offset, taken back out when measuring */
   y: number;
   written: string;
@@ -41,15 +48,59 @@ const blocksIn = (el: Element) =>
       !isBackdrop(c),
   );
 
-function isPinned(section: HTMLElement) {
+/** A scene that stays put while it scrolls. A sticky side column is not one. */
+function isPinned(section: HTMLElement, sidebars: boolean) {
   if (section.offsetHeight < window.innerHeight * 1.2) return false;
-  return [...section.querySelectorAll("*")].some(
-    (el) => getComputedStyle(el).position === "sticky",
+  const wide = sidebars ? section.offsetWidth * 0.6 : 0;
+  return [...section.querySelectorAll<HTMLElement>("*")].some(
+    (el) =>
+      getComputedStyle(el).position === "sticky" && el.offsetWidth >= wide,
   );
 }
 
-function findBlocks(): Pick<Block, "el" | "gauge">[] {
-  const found: Pick<Block, "el" | "gauge">[] = [];
+type Found = Pick<Block, "el" | "gauge"> & { turn?: number };
+
+const WHOLE =
+  "form, ul[role], p, h1, h2, h3, article, li, figure, a, button, table, details, fieldset";
+
+/** Splits a tall grid or list into its cards. Anything else stays one block. */
+function cardsIn(el: HTMLElement, depth = 0): Found[] {
+  const whole = [{ el, gauge: el }];
+  if (depth > 4 || el.matches(WHOLE)) return whole;
+  if (el.offsetHeight < window.innerHeight * 0.4) return whole;
+  const style = getComputedStyle(el);
+  if (
+    style.position === "sticky" ||
+    style.overflow !== "visible" ||
+    style.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+    style.boxShadow !== "none"
+  )
+    return whole;
+  const cards = blocksIn(el);
+  if (!cards.length) return whole;
+  // Loose words, or cards that already move by themselves
+  const words = [...el.childNodes].some(
+    (n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim(),
+  );
+  const moving = cards.some(
+    (c) =>
+      c.style.transform ||
+      c.style.opacity ||
+      (!c.style.filter && getComputedStyle(c).filter !== "none"),
+  );
+  if (words || moving) return whole;
+
+  const rows = new Map<number, number>();
+  return cards.flatMap((card) => {
+    const turn = rows.get(card.offsetTop) ?? 0;
+    rows.set(card.offsetTop, turn + 1);
+    const inner = cardsIn(card, depth + 1);
+    return inner.length > 1 ? inner : [{ ...inner[0], turn }];
+  });
+}
+
+function findBlocks(cards: boolean): Found[] {
+  const found: Found[] = [];
   const sections = document.querySelectorAll<HTMLElement>(
     "section, footer, [data-crm-card]",
   );
@@ -62,7 +113,7 @@ function findBlocks(): Pick<Block, "el" | "gauge">[] {
     if (section.closest("[data-crm]")) return;
     if (section.parentElement?.closest("section, footer")) return;
 
-    if (isPinned(section)) {
+    if (isPinned(section, cards)) {
       blocksIn(section).forEach((el) => found.push({ el, gauge: section }));
       return;
     }
@@ -75,7 +126,7 @@ function findBlocks(): Pick<Block, "el" | "gauge">[] {
     blocks.forEach((el) => {
       // The dashboard's cards move one by one instead
       if (!el.querySelector("[data-crm]") && !el.matches("[data-crm]"))
-        found.push({ el, gauge: el });
+        found.push(...(cards ? cardsIn(el) : [{ el, gauge: el }]));
     });
   });
   return found;
@@ -84,9 +135,18 @@ function findBlocks(): Pick<Block, "el" | "gauge">[] {
 const ease = (n: number) => 1 - (1 - n) ** 3;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 
+const croppedPhoto = (el: HTMLElement) => {
+  const img = el.querySelector("img");
+  return img?.parentElement &&
+    getComputedStyle(img.parentElement).overflow !== "visible"
+    ? img
+    : null;
+};
+
 export function PageMotion() {
   const pathname = usePathname();
-  const router = useRouter();
+  const premium = !/^\/(basic|funnel)/.test(pathname);
+  usePageExit();
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -98,19 +158,22 @@ export function PageMotion() {
     const clear = (b: Block) => {
       b.el.style.removeProperty("filter");
       if (b.shift) b.el.style.removeProperty("translate");
+      b.photo?.style.removeProperty("scale");
     };
 
     const collect = () => {
       stale = false;
-      const next = findBlocks();
+      const next = findBlocks(premium);
       const known = new Map(blocks.map((b) => [b.el, b]));
       const kept = new Set(next.map((n) => n.el));
       blocks.forEach((b) => !kept.has(b.el) && clear(b));
       blocks = next.map(
-        ({ el, gauge }) =>
+        ({ el, gauge, turn = 0 }) =>
           known.get(el) ?? {
             el,
             gauge,
+            turn: Math.min(turn, 4),
+            photo: premium && gauge === el ? croppedPhoto(el) : null,
             shift: getComputedStyle(el).translate === "none",
             y: 0,
             written: "",
@@ -135,7 +198,9 @@ export function PageMotion() {
         // Blocks on the first screen are covered by the page intro. Near the
         // end of the page the distance shrinks, so nothing stays half faded.
         const inBy = Math.min(vh * 0.24, (page - pageTop) * 0.7);
-        const shown = pageTop < vh ? 1 : clamp((vh - top) / Math.max(1, inBy));
+        const lag = Math.min(b.turn * vh * 0.05, (page - pageTop) * 0.25);
+        const shown =
+          pageTop < vh ? 1 : clamp((vh - top - lag) / Math.max(1, inBy));
         const outBy = Math.min(vh * 0.26, bottom + scrolled);
         const left = clamp(1 - bottom / Math.max(1, outBy));
         return { shown: ease(shown), left };
@@ -154,6 +219,10 @@ export function PageMotion() {
           return;
         }
         b.el.style.filter = `opacity(${seen})`;
+        if (b.photo) {
+          if (shown === 1) b.photo.style.removeProperty("scale");
+          else b.photo.style.scale = `${(1 + (1 - shown) * ZOOM).toFixed(3)}`;
+        }
         if (b.shift) {
           b.y = y;
           b.el.style.translate = `0 ${y}px`;
@@ -185,7 +254,15 @@ export function PageMotion() {
       cancelAnimationFrame(frame);
       blocks.forEach(clear);
     };
-  }, [pathname]);
+  }, [pathname, premium]);
+
+  return null;
+}
+
+/** Fades this page out before the next one fades in */
+export function usePageExit() {
+  const pathname = usePathname();
+  const router = useRouter();
 
   // The new page is here, so let it fade in
   useEffect(() => {
@@ -240,6 +317,4 @@ export function PageMotion() {
       window.clearTimeout(rescue);
     };
   }, [router]);
-
-  return null;
 }
