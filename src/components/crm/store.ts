@@ -851,15 +851,17 @@ export function ingest(s: CrmState, incoming: CrmDeal[]): CrmState {
     if (before === now) continue;
     next = { ...next, seen: { ...next.seen, [deal.id]: now } };
     if (before === undefined) {
+      if (!deal.live) {
+        next = addDeal(next, deal, { rules: false });
+        continue;
+      }
       // Someone who booked in the form still passes through the first stage, so
       // the automations for both stages run
-      next = deal.live
-        ? moveDeal(
-            addDeal(next, { ...deal, stage: next.stages[0].id }),
-            deal.id,
-            deal.stage,
-          )
-        : addDeal(next, deal, { rules: false });
+      const first = next.stages[0].id;
+      next = addDeal(next, { ...deal, stage: first });
+      // An automation may have moved them already, and that move should stay
+      if (next.deals.find((d) => d.id === deal.id)?.stage === first)
+        next = moveDeal(next, deal.id, deal.stage);
       continue;
     }
     if (!next.deals.some((d) => d.id === deal.id)) continue;
