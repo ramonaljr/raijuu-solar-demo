@@ -145,11 +145,15 @@ export function parseValue(field: FieldDef, text: string): FieldValue {
   switch (field.type) {
     case "money":
     case "number": {
-      const n = Number(t.replace(/[$,\s]/g, ""));
+      const n = Number(t.replace(/[\p{Sc},\s]/gu, ""));
       return Number.isFinite(n) ? n : undefined;
     }
     case "yesno":
-      return /^(yes|true|1|y)$/i.test(t);
+      return /^(yes|true|1|y)$/i.test(t)
+        ? true
+        : /^(no|false|0|n)$/i.test(t)
+          ? false
+          : undefined;
     case "choice":
       return (
         choicesOf(field).find(
@@ -246,7 +250,7 @@ export function newDeal(s: CrmState, values: FieldValues): CrmDeal {
   const text = (id: string) => (values[id] ? String(values[id]) : undefined);
   return {
     id: uid("deal"),
-    name: text("name") ?? "No name",
+    name: text("name") ?? text("email") ?? text("phone") ?? "No name",
     title: text("title") ?? "",
     value: Number(values.value ?? 0),
     score: Number(values.score ?? 50),
@@ -265,6 +269,45 @@ export function newDeal(s: CrmState, values: FieldValues): CrmDeal {
     messages: [],
   };
 }
+
+/** The person a line in a file is about, for files that have no record ID */
+export function matchDeal(deals: CrmDeal[], values: FieldValues) {
+  const plain = (v: FieldValue) =>
+    String(v ?? "")
+      .trim()
+      .toLowerCase();
+  const digits = (v: FieldValue) => String(v ?? "").replace(/\D/g, "");
+  const name = plain(values.name);
+  const email = plain(values.email);
+  const phone = digits(values.phone);
+  if (!name) return undefined;
+  // Families share an email or a phone, so the name has to match as well
+  const named = deals.filter((d) => plain(d.name) === name);
+  const alone = named.filter((d) => !(email && d.email) && !(phone && d.phone));
+  return (
+    named.find((d) => email && plain(d.email) === email) ??
+    named.find((d) => phone && digits(d.phone) === phone) ??
+    (alone.length === 1 ? alone[0] : undefined)
+  );
+}
+
+/** Changes a person from a file. Automations stay quiet, as they do for new ones. */
+export const updateDeal = (
+  s: CrmState,
+  id: string,
+  values: FieldValues,
+): CrmState => {
+  const pick = (own: boolean) =>
+    Object.fromEntries(
+      Object.entries(values).filter(([field]) => isOwn(field) === own),
+    );
+  return patchDeal(
+    s,
+    id,
+    (d) => ({ ...d, ...pick(true), values: { ...d.values, ...pick(false) } }),
+    "Updated from a file",
+  );
+};
 
 export function moveDeal(
   s: CrmState,

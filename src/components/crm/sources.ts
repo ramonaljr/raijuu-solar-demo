@@ -2,11 +2,13 @@ import {
   COMPANIES,
   addDeal,
   addRecord,
+  companyStart,
   companyKey,
   dealFields,
   dealValue,
   findCompany,
   formatValue,
+  matchDeal,
   newDeal,
   removeDeals,
   removeRecords,
@@ -14,6 +16,7 @@ import {
   setDealValue,
   setRecord,
   uid,
+  updateDeal,
 } from "./store";
 import {
   cap,
@@ -42,6 +45,10 @@ export interface ListSource<T extends { id: string } = { id: string }> {
     value: FieldValue,
   ) => CrmState;
   insert: (s: CrmState, values: FieldValues) => CrmState;
+  /** Changes several values at once, from a file */
+  update: (s: CrmState, id: string, values: FieldValues) => CrmState;
+  /** The row a line in a file is about, when the file has no record ID */
+  match?: (rows: T[], values: FieldValues) => T | undefined;
   remove: (s: CrmState, ids: string[]) => CrmState;
   /** Why a new value cannot be saved, if it cannot */
   refuse?: (id: string, field: FieldDef, value: FieldValue) => string | null;
@@ -66,6 +73,8 @@ export const dealSource = (
     set: setDealValue,
     // Automations stay quiet for a file, or 500 rows would make 500 tasks
     insert: (s, values) => addDeal(s, newDeal(s, values), { rules: false }),
+    update: updateDeal,
+    match: matchDeal,
     remove: removeDeals,
     boardField: fields.find((f) => f.id === "stage"),
   };
@@ -95,11 +104,17 @@ const withValue = (
     ? { ...r, dealId: value ? String(value) : undefined }
     : { ...r, values: { ...r.values, [field]: value } };
 
-export const newRecord = (object: string, values: FieldValues): ObjectRecord =>
+const withValues = (r: ObjectRecord, values: FieldValues) =>
   Object.entries(values).reduce<ObjectRecord>(
-    (r, [field, value]) => withValue(r, field, value),
-    { id: uid("rec"), object, values: {} },
+    (next, [field, value]) => withValue(next, field, value),
+    r,
   );
+
+export const newRecord = (object: string, values: FieldValues): ObjectRecord =>
+  withValues({ id: uid("rec"), object, values: {} }, values);
+
+const updateRecord = (s: CrmState, id: string, values: FieldValues) =>
+  setRecord(s, id, (r) => withValues(r, values));
 
 /** Columns a company works out from its people */
 export const companyTotals = (config: Names): FieldDef[] => [
@@ -157,8 +172,19 @@ const companySource = (
             ...r,
             values: { ...r.values, ...values, name: r.values.name },
           }))
-        : addRecord(s, newRecord(object.id, values));
+        : addRecord(
+            s,
+            newRecord(object.id, { ...companyStart(object), ...values }),
+          );
     },
+    update: (s, id, { name, ...values }) =>
+      updateRecord(name ? renameCompany(s, id, name) : s, id, values),
+    match: (rows, values) =>
+      rows.find(
+        (r) =>
+          companyKey(values.name) &&
+          companyKey(r.values.name) === companyKey(values.name),
+      ),
     remove: removeRecords,
     boardField: object.fields.find((f) => f.type === "choice"),
   };
@@ -181,6 +207,7 @@ export const objectSource = (
     set: (s, id, field, value) =>
       setRecord(s, id, (r) => withValue(r, field.id, value)),
     insert: (s, values) => addRecord(s, newRecord(object.id, values)),
+    update: updateRecord,
     remove: removeRecords,
     boardField: object.fields.find((f) => f.type === "choice"),
   };

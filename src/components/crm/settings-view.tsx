@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { RECORD_ID } from "./csv";
 import { FieldInput } from "./fields";
 import { companyTotals } from "./sources";
 import {
@@ -231,6 +232,7 @@ const BUILT_IN = [
   "email",
   "phone",
   "source",
+  RECORD_ID.toLowerCase(),
 ];
 
 function Fields({

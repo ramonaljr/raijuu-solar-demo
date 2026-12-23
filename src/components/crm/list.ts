@@ -7,7 +7,7 @@ import type {
   Sort,
 } from "./types";
 
-/* Filtering, sorting and CSV, shared by people and every other kind of record. */
+/* Filtering and sorting, shared by people and every other kind of record. */
 
 const OP_LABEL: Record<FilterOp, string> = {
   is: "is",
@@ -91,66 +91,4 @@ export function applyList<T>(
       return a.localeCompare(b, "en", { numeric: true }) * way;
     return (Number(a) - Number(b)) * way;
   });
-}
-
-/* --------------------------------------------------------------------- CSV */
-
-function cell(text: string) {
-  // Spreadsheets run cells that start with these as formulas
-  const safe = /^(=|@|\t|[+-](?![\d(.\s]))/.test(text) ? `'${text}` : text;
-  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
-}
-
-export const toCsv = (rows: string[][]) =>
-  rows.map((r) => r.map(cell).join(",")).join("\r\n");
-
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let value = "";
-  let quoted = false;
-  const src = text.replace(/^\uFEFF/, "");
-  for (let i = 0; i < src.length; i++) {
-    const c = src[i];
-    if (quoted) {
-      if (c === '"' && src[i + 1] === '"') {
-        value += '"';
-        i++;
-      } else if (c === '"') quoted = false;
-      else value += c;
-    } else if (c === '"') quoted = true;
-    else if (c === ",") {
-      row.push(value);
-      value = "";
-    } else if (c === "\n" || c === "\r") {
-      if (c === "\r" && src[i + 1] === "\n") i++;
-      row.push(value);
-      rows.push(row);
-      row = [];
-      value = "";
-    } else value += c;
-  }
-  if (value || row.length) rows.push([...row, value]);
-  return rows.filter((r) => r.some((v) => v.trim()));
-}
-
-/** Matches CSV headings to fields by name. Headings without a match become new text fields. */
-export function mapHeadings(headings: string[], fields: FieldDef[]) {
-  const added: FieldDef[] = [];
-  const columns = headings.map((h, i) => {
-    const label = h.trim();
-    if (!label) return null;
-    const known = [...fields, ...added].find(
-      (f) => f.label.toLowerCase() === label.toLowerCase(),
-    );
-    if (known) return known;
-    const field: FieldDef = {
-      id: `csv-${Date.now().toString(36)}-${i}`,
-      label,
-      type: "text",
-    };
-    added.push(field);
-    return field;
-  });
-  return { columns, added };
 }

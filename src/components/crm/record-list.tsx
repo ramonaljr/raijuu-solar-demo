@@ -16,14 +16,16 @@ import {
 } from "lucide-react";
 import { FieldInput } from "./fields";
 import {
-  applyList,
+  RECORD_ID,
+  cellText,
+  changesIn,
   mapHeadings,
-  opLabel,
-  opsFor,
-  parseCsv,
+  readCsv,
+  readRows,
   toCsv,
-} from "./list";
-import { choicesOf, formatValue, parseValue, setFields, uid } from "./store";
+} from "./csv";
+import { applyList, opLabel, opsFor } from "./list";
+import { choicesOf, formatValue, setFields, uid } from "./store";
 import { titleOf, type ListSource } from "./sources";
 import { Card, PillButton, inputClass } from "./ui";
 import {
@@ -143,16 +145,11 @@ export function RecordList<T extends { id: string }>({
 
   function download() {
     const rows = [
-      fields.map((f) => f.label),
-      ...shown.map((r) =>
-        fields.map((f) => {
-          const value = source.get(r, f.id);
-          // Plain numbers and dates open correctly in a spreadsheet
-          return f.type === "choice" || f.type === "yesno"
-            ? formatValue(f, value)
-            : String(value ?? "");
-        }),
-      ),
+      [...fields.map((f) => f.label), RECORD_ID],
+      ...shown.map((r) => [
+        ...fields.map((f) => cellText(f, source.get(r, f.id))),
+        r.id,
+      ]),
     ];
     const url = URL.createObjectURL(
       new Blob(["\uFEFF", toCsv(rows)], { type: "text/csv;charset=utf-8" }),
@@ -165,38 +162,88 @@ export function RecordList<T extends { id: string }>({
   }
 
   async function upload(chosenFile: File) {
-    const [headings, ...rows] = parseCsv(await chosenFile.text());
-    if (!headings || !rows.length) {
+    const { rows, separator } = readCsv(await chosenFile.arrayBuffer());
+    const [headings, ...body] = rows;
+    if (!headings || !body.length) {
       notify("That file has no rows to import");
       return;
     }
-    const { columns: found, added } = mapHeadings(headings, fields);
-    const typed = found.map((f) => (f?.computed ? null : f));
+    const idAt = headings.findIndex(
+      (h) => h.trim().toLowerCase() === RECORD_ID.toLowerCase(),
+    );
+    const { columns: found, added } = mapHeadings(
+      headings.map((h, i) => (i === idAt ? "" : h)),
+      fields,
+    );
     if (!found.some((f) => f?.id === fields[0].id)) {
       notify(`The file needs a column called "${fields[0].label}"`);
       return;
     }
-    const batch = rows.slice(0, MAX_IMPORT);
+    const batch = body.slice(0, MAX_IMPORT);
+    const { lines, unread } = readRows(
+      batch,
+      found.map((f) => (f?.computed ? null : f)),
+      separator,
+    );
+
+    // Each record is used once, so a line someone copied becomes a new record
+    const idOf = (line: number) => batch[line][idAt]?.trim() ?? "";
+    const listed = new Set(batch.map((_, i) => idOf(i)));
+    const byId = new Map(source.rows.map((r) => [r.id, r]));
+    const others = new Map(
+      source.rows.filter((r) => !listed.has(r.id)).map((r) => [r.id, r]),
+    );
+    const plan = lines.map((values, i) => {
+      const known = byId.get(idOf(i));
+      const old = known ?? source.match?.([...others.values()], values);
+      if (!old) return { values };
+      byId.delete(old.id);
+      others.delete(old.id);
+      const changes = changesIn(values, fields, (f) => source.get(old, f));
+      // Found by name, so only the spelling can differ. Keep the one you have.
+      if (!known) delete changes[fields[0].id];
+      return { id: old.id, values: changes };
+    });
+    const fresh = plan.filter((p) => !p.id).length;
+    const updated = plan.filter(
+      (p) => p.id && Object.keys(p.values).length,
+    ).length;
+    const same = plan.length - fresh - updated;
+
+    const [bad] = unread;
+    const example = bad && `"${bad.text.slice(0, 24)}" in ${bad.field.label}`;
+    const problem = !bad
+      ? ""
+      : unread.length === 1
+        ? `. Could not read ${example}`
+        : `. Could not read ${unread.length} values, such as ${example}`;
+    if (!fresh && !updated && !added.length) {
+      notify(`Nothing new in that file${problem}`);
+      return;
+    }
+    const split = [
+      fresh && `${fresh} new`,
+      updated && `${updated} updated`,
+      same && `${same} already up to date`,
+    ].filter(Boolean);
     change(
       (s) =>
-        batch.reduceRight(
-          (next, row) =>
-            source.insert(
-              next,
-              Object.fromEntries(
-                typed.flatMap((f, i) => {
-                  const value = f && parseValue(f, row[i] ?? "");
-                  return f && value !== undefined ? [[f.id, value]] : [];
-                }),
-              ),
-            ),
+        plan.reduceRight(
+          (next, { id, values }) =>
+            !id
+              ? source.insert(next, values)
+              : Object.keys(values).length
+                ? source.update(next, id, values)
+                : next,
           added.length
             ? setFields(s, source.scope, (old) => [...old, ...added])
             : s,
         ),
-      rows.length > MAX_IMPORT
-        ? `Imported the first ${MAX_IMPORT} of ${rows.length} rows`
-        : `Imported ${batch.length} ${batch.length === 1 ? source.single : source.plural}`,
+      (body.length > MAX_IMPORT
+        ? `Imported the first ${MAX_IMPORT} of ${body.length} rows`
+        : `Imported ${batch.length} ${batch.length === 1 ? source.single : source.plural}`) +
+        (fresh === plan.length ? "" : `: ${split.join(", ")}`) +
+        problem,
     );
   }
 
