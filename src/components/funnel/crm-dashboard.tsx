@@ -768,6 +768,96 @@ const CONFIG: CrmConfig<CrmLead> = {
       scoring,
     };
   },
+  onFunnelLead: (lead, deal) => {
+    const ext = lead as CrmLead & {
+      bookedSlotStart?: string;
+      bookedSlotEnd?: string;
+      bookedResource?: string;
+      utm?: Record<string, string>;
+    };
+    const isCommercial = lead.propertyType === "commercial";
+    const roofCond = lead.payload?.qualification?.roof_condition;
+    const storageGoal = lead.payload?.qualification?.storage_goal;
+    const wantsBattery = storageGoal
+      ? storageGoal !== "bill-offset-only"
+      : /battery|storage/i.test(lead.recommendedSystem);
+
+    const preservedUtm: Record<string, string> = {};
+    for (const key of [
+      "utm_source",
+      "utm_medium",
+      "utm_campaign",
+      "utm_content",
+      "utm_term",
+      "gclid",
+      "fbclid",
+      "msclkid",
+      "ref",
+      "referrer",
+    ]) {
+      const existing = deal.values?.[key];
+      if (typeof existing === "string" && existing) {
+        preservedUtm[key] = existing;
+      }
+    }
+
+    const values: Record<string, string | number | boolean> = {
+      ...preservedUtm,
+      ...(ext.utm ?? {}),
+      property: PROPERTY[lead.propertyType] ?? "Home",
+      zip: lead.zipCode,
+      bill: lead.monthlyBillUsd,
+      savings: lead.annualSavingsUsd,
+      battery: wantsBattery,
+    };
+    if (!deal.values?.financing) {
+      values.financing = isCommercial ? "Cash" : "Solar Loan";
+    }
+
+    const roofType =
+      roofCond === "flat-commercial" ? "Flat TPO" : "Shingle";
+    const shadePct = roofCond === "partial-shade" ? 18 : 6;
+
+    const fallbackStart = `${day(1)}T10:00:00.000Z`;
+    const fallbackEnd = `${day(1)}T10:30:00.000Z`;
+    const hasBooking = Boolean(lead.bookedSlot || ext.bookedSlotStart);
+    const startIso = ext.bookedSlotStart || fallbackStart;
+    const endIso = ext.bookedSlotEnd || fallbackEnd;
+    const surveyDate = startIso.slice(0, 10);
+
+    const records = [
+      {
+        object: "surveys",
+        values: {
+          name: `${lead.fullName} — Roof Survey`,
+          status: hasBooking ? "Scheduled" : "Rescheduled",
+          roofType,
+          shadePct,
+          date: surveyDate,
+          notes: hasBooking
+            ? `LiDAR design call booked (${lead.bookedSlot ?? startIso}). ${lead.recommendedSystem}.`
+            : `Intake captured via funnel (${lead.recommendedSystem}). Awaiting slot confirmation.`,
+        },
+      },
+    ];
+
+    const event = hasBooking
+      ? {
+          title: `LiDAR Design Call · ${lead.fullName}`,
+          start: startIso,
+          end: endIso,
+          resource: ext.bookedResource || "Jordan Vance",
+          status: "confirmed" as const,
+          notes: `${lead.recommendedSystem} · Est. ${formatMoney(lead.annualSavingsUsd, "USD")}/yr savings · ZIP ${lead.zipCode}`,
+        }
+      : undefined;
+
+    return {
+      values,
+      ...(event ? { event } : {}),
+      records,
+    };
+  },
 };
 
 export function CrmDashboard(props: CrmProps<CrmLead>) {
@@ -775,4 +865,9 @@ export function CrmDashboard(props: CrmProps<CrmLead>) {
 }
 
 /** Shared with the form, so both sides show the same steps and colours */
-export const CRM_LOOK = { steps: CONFIG.steps, theme: CONFIG.theme };
+export const CRM_LOOK = {
+  steps: CONFIG.steps,
+  theme: CONFIG.theme,
+  storageKey: `crm:${CONFIG.brand}`,
+  basePath: CONFIG.basePath,
+};
