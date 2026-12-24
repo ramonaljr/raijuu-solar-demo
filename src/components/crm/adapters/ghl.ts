@@ -1,5 +1,5 @@
 import { resolveApiUrl } from "../api-url";
-import type { CrmDeal } from "../types";
+import type { CalendarEvent, CrmDeal, ObjectRecord } from "../types";
 
 export interface GhlSyncTarget {
   locationId?: string;
@@ -50,20 +50,41 @@ export interface IngestLeadResult {
   error?: string;
 }
 
+export interface IngestLeadOptions {
+  /** When true, updates an existing lead by `lead.id` instead of inserting a duplicate. */
+  update?: boolean;
+  /** Optional structured calendar event to upsert alongside the lead. */
+  event?: CalendarEvent;
+  /** Optional linked custom object records to upsert alongside the lead. */
+  records?: ObjectRecord[];
+  /** Optional honeypot field value (server silently drops non-empty values). */
+  honeypot?: string;
+}
+
 /**
- * Fire-and-forget safe helper that posts a public `/funnel` lead to
- * `POST /api/crm/webhook` (`action: "ingest"`). Never throws in sandbox or
- * offline mode.
+ * Fire-and-forget safe helper that posts a public `/funnel` lead (or slot
+ * booking update) to `POST /api/crm/webhook` (`action: "ingest"`). Never throws
+ * in sandbox or offline mode.
  */
 export async function ingestLiveLead(
   lead: Partial<CrmDeal> & Record<string, unknown>,
   basePath?: string,
+  options?: IngestLeadOptions,
 ): Promise<IngestLeadResult> {
   try {
     const res = await fetch(resolveApiUrl("/api/crm/webhook", basePath), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "ingest", lead }),
+      body: JSON.stringify({
+        action: "ingest",
+        lead,
+        ...(options?.update ? { update: true } : {}),
+        ...(options?.event ? { event: options.event } : {}),
+        ...(options?.records && options.records.length > 0
+          ? { records: options.records }
+          : {}),
+        ...(options?.honeypot !== undefined ? { honeypot: options.honeypot } : {}),
+      }),
     });
     const data = (await res.json().catch(() => ({}))) as Partial<IngestLeadResult>;
     if (!res.ok) {

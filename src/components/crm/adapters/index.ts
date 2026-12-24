@@ -33,6 +33,7 @@ export {
   type ConnectionTestResult,
   type GhlSyncResult,
   type GhlSyncTarget,
+  type IngestLeadOptions,
   type IngestLeadResult,
   type SendMessageResult,
   type WebhookDispatchResult,

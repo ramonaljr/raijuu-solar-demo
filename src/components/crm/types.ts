@@ -502,6 +502,27 @@ export interface CrmConfig<L extends { id: string }> {
   recordActions?: RecordActionDef[];
   dealActions?: DealActionDef[];
   overviewExtras?: OverviewExtraDef[];
+  /**
+   * Optional funnel hook invoked when a lead is ingested or updated from the
+   * funnel form. Allows each industry CRM to populate custom deal `values`,
+   * create/update a deterministic `CalendarEvent`, upsert linked custom object
+   * records, and seed initial tasks idempotently.
+   */
+  onFunnelLead?: (
+    lead: L,
+    deal: CrmDeal,
+    state: CrmState,
+  ) => {
+    values?: FieldValues;
+    event?: Omit<CalendarEvent, "id"> & { id?: string };
+    records?: Array<{
+      id?: string;
+      object: string;
+      values: FieldValues;
+      relations?: Record<string, string | string[]>;
+    }>;
+    tasks?: Array<{ id?: string; title: string; due?: string }>;
+  } | void;
 }
 
 export interface CrmProps<L extends { id: string }> {

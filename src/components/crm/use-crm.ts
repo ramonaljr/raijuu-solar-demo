@@ -469,7 +469,7 @@ export function useCrm<L extends { id: string }>(
         !needsLoad && latest.current
           ? latest.current
           : complete(saved ?? createState(config, incoming), config);
-      let next = linkCompanies(ingest(base, incoming));
+      let next = linkCompanies(ingest(base, incoming, config, leads));
       if (dateRulesRanRef.current !== mode) {
         dateRulesRanRef.current = mode;
         next = runDateRules(next);

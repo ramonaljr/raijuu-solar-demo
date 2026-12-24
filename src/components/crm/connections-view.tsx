@@ -28,6 +28,7 @@ import {
   type WebhookDispatchResult,
 } from "./adapters";
 import { resolveApiUrl } from "./api-url";
+import { buildEmbedSnippet } from "./funnel/embed-mode";
 import { uid, updateConnections } from "./store";
 import { Card, PillButton, inputClass } from "./ui";
 import type { WebhookEndpoint } from "./types";
@@ -171,6 +172,7 @@ export function ConnectionsView({
 
   // Webhooks
   const [copiedInbound, setCopiedInbound] = useState(false);
+  const [copiedEmbed, setCopiedEmbed] = useState(false);
   const [editingHook, setEditingHook] = useState<WebhookEndpoint | null>(null);
   const [hookTestResults, setHookTestResults] = useState<
     Record<string, WebhookDispatchResult>
@@ -228,6 +230,20 @@ export function ConnectionsView({
     if (typeof window === "undefined") return path;
     return `${window.location.origin}${path}`;
   }, [config.basePath]);
+
+  const embedUrl = useMemo(() => {
+    const path = resolveApiUrl("/funnel?embed=1", config.basePath);
+    if (typeof window === "undefined") return path;
+    return `${window.location.origin}${path}`;
+  }, [config.basePath]);
+
+  const embedSnippet = useMemo(() => {
+    const origin =
+      typeof window === "undefined"
+        ? "https://demos.ramonvallejera.com"
+        : window.location.origin;
+    return buildEmbedSnippet(origin, config.basePath ?? "", `${config.brand} Funnel`);
+  }, [config.basePath, config.brand]);
 
   async function refreshCapabilities() {
     setRefreshingCaps(true);
@@ -986,6 +1002,56 @@ export function ConnectionsView({
             to send real-time events.
           </p>
         )}
+      </Card>
+
+      {/* Embed Funnel Widget */}
+      <Card>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-[16px] font-semibold">Embed Funnel Widget</h2>
+            <p className="mt-1 text-[13px] text-[var(--c-muted)]">
+              Drop the chromeless intake funnel straight into WordPress, Webflow,
+              Shopify, or Wix with a single iframe snippet.
+            </p>
+          </div>
+          <a
+            href={embedUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-[var(--c-p)] border border-[var(--c-line)] px-3.5 py-2 text-[12px] font-semibold transition-colors hover:bg-[var(--c-bg)]"
+          >
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            Open embed preview
+          </a>
+        </div>
+        <div className="mt-3 space-y-2">
+          <pre className="overflow-x-auto rounded-[calc(var(--c-r)*0.5)] bg-[var(--c-bg)] p-3 font-[ui-monospace,Menlo,monospace] text-[12px] leading-relaxed">
+            {embedSnippet}
+          </pre>
+          <div className="flex flex-wrap items-center gap-2">
+            <PillButton
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(embedSnippet);
+                  setCopiedEmbed(true);
+                  window.setTimeout(() => setCopiedEmbed(false), 2000);
+                } catch {
+                  setCopiedEmbed(false);
+                }
+              }}
+            >
+              {copiedEmbed ? (
+                <Check className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Copy className="h-4 w-4" aria-hidden="true" />
+              )}
+              {copiedEmbed ? "Copied embed code" : "Copy iframe embed code"}
+            </PillButton>
+            <span className="truncate font-[ui-monospace,Menlo,monospace] text-[12px] text-[var(--c-muted)]">
+              {embedUrl}
+            </span>
+          </div>
+        </div>
       </Card>
     </div>
   );

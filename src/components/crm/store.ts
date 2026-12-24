@@ -2419,13 +2419,109 @@ const snapshot = (d: CrmDeal) =>
     messages: d.messages.map((m) => [m.role, m.text]),
   });
 
-/** Copies in new leads from the form, then applies what the form changed since, such as a booked time. */
-export function ingest(s: CrmState, incoming: CrmDeal[]): CrmState {
+/** Applies an industry `onFunnelLead` hook idempotently using deterministic IDs. */
+function applyFunnelHook<L extends { id: string }>(
+  s: CrmState,
+  deal: CrmDeal,
+  rawLead: L | undefined,
+  config: CrmConfig<L> | undefined,
+): CrmState {
+  if (!config?.onFunnelLead || !rawLead) return s;
+  const hook = config.onFunnelLead(rawLead, deal, s);
+  if (!hook) return s;
   let next = s;
+
+  if (hook.values && Object.keys(hook.values).length > 0) {
+    next = patchDeal(next, deal.id, (d) => ({
+      ...d,
+      values: { ...d.values, ...hook.values },
+    }));
+  }
+
+  if (hook.event) {
+    const eventId = hook.event.id?.trim() || `evt-funnel-${deal.id}`;
+    const eventRecord = {
+      ...hook.event,
+      id: eventId,
+      dealId: hook.event.dealId ?? deal.id,
+    };
+    const exists = next.events.some((e) => e.id === eventId);
+    const events = exists
+      ? next.events.map((e) => (e.id === eventId ? { ...e, ...eventRecord } : e))
+      : [eventRecord, ...next.events];
+    next = { ...next, events };
+  }
+
+  if (hook.records && hook.records.length > 0) {
+    let records = next.records;
+    for (let i = 0; i < hook.records.length; i++) {
+      const rec = hook.records[i];
+      const recId = rec.id?.trim() || `rec-funnel-${rec.object}-${deal.id}-${i}`;
+      const existingIdx = records.findIndex((r) => r.id === recId);
+      const nextRec: ObjectRecord = {
+        id: recId,
+        object: rec.object,
+        dealId: deal.id,
+        ...(rec.relations ? { relations: rec.relations } : {}),
+        values: rec.values,
+      };
+      if (existingIdx >= 0) {
+        const prevRec = records[existingIdx];
+        const merged: ObjectRecord = {
+          ...prevRec,
+          ...nextRec,
+          values: { ...prevRec.values, ...nextRec.values },
+          ...(prevRec.relations || nextRec.relations
+            ? { relations: { ...(prevRec.relations ?? {}), ...(nextRec.relations ?? {}) } }
+            : {}),
+        };
+        records = records.map((r, idx) => (idx === existingIdx ? merged : r));
+      } else {
+        records = [nextRec, ...records];
+      }
+    }
+    next = { ...next, records };
+  }
+
+  if (hook.tasks && hook.tasks.length > 0) {
+    let tasks = next.tasks;
+    for (let i = 0; i < hook.tasks.length; i++) {
+      const t = hook.tasks[i];
+      const taskId = t.id?.trim() || `task-funnel-${deal.id}-${i}`;
+      if (tasks.some((existing) => existing.id === taskId)) continue;
+      tasks = [
+        {
+          id: taskId,
+          title: t.title,
+          ...(t.due ? { due: t.due } : {}),
+          done: false,
+          dealId: deal.id,
+        },
+        ...tasks,
+      ];
+    }
+    next = { ...next, tasks };
+  }
+
+  return next;
+}
+
+/** Copies in new leads from the form, then applies what the form changed since, such as a booked time. */
+export function ingest<L extends { id: string } = { id: string }>(
+  s: CrmState,
+  incoming: CrmDeal[],
+  config?: CrmConfig<L>,
+  rawLeads?: L[],
+): CrmState {
+  let next = s;
+  const rawById = rawLeads
+    ? new Map(rawLeads.map((l) => [l.id, l]))
+    : undefined;
   // Oldest first, so the newest ends up on top
   for (const deal of [...incoming].reverse()) {
     const now = snapshot(deal);
     const before = next.seen[deal.id];
+    const rawLead = rawById?.get(deal.id);
     if (before === now) continue;
     next = { ...next, seen: { ...next.seen, [deal.id]: now } };
     if (before === undefined) {
@@ -2440,6 +2536,12 @@ export function ingest(s: CrmState, incoming: CrmDeal[]): CrmState {
       // An automation may have moved them already, and that move should stay
       if (next.deals.find((d) => d.id === deal.id)?.stage === first)
         next = moveDeal(next, deal.id, deal.stage);
+      next = applyFunnelHook(
+        next,
+        next.deals.find((d) => d.id === deal.id) ?? deal,
+        rawLead,
+        config,
+      );
       continue;
     }
     if (!next.deals.some((d) => d.id === deal.id)) continue;
@@ -2463,6 +2565,12 @@ export function ingest(s: CrmState, incoming: CrmDeal[]): CrmState {
       ],
     }));
     if (deal.stage !== old.stage) next = moveDeal(next, deal.id, deal.stage);
+    next = applyFunnelHook(
+      next,
+      next.deals.find((d) => d.id === deal.id) ?? deal,
+      rawLead,
+      config,
+    );
   }
   return next;
 }

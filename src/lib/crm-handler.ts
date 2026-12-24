@@ -1919,11 +1919,41 @@ export async function handleWebhookPost(
       : body.payload && typeof body.payload === "object" && !Array.isArray(body.payload)
         ? (body.payload as Record<string, unknown>)
         : body;
+
+  // Silent honeypot spam drop for public funnel submissions
+  const honeypotVal =
+    (typeof body.honeypot === "string" && body.honeypot.trim()) ||
+    (typeof rawPayload.company_website === "string" && rawPayload.company_website.trim()) ||
+    "";
+  if (honeypotVal) {
+    return jsonResponse({ ok: true, persisted: false, ignored: true });
+  }
+
+  const isUpdate = body.update === true;
+  const incomingEvent =
+    body.event && typeof body.event === "object" && !Array.isArray(body.event)
+      ? (body.event as Record<string, unknown>)
+      : null;
+  const incomingRecords = Array.isArray(body.records)
+    ? body.records.filter(
+        (r): r is Record<string, unknown> =>
+          Boolean(r && typeof r === "object" && !Array.isArray(r)),
+      )
+    : [];
+
   const normalized = normalizeGhlWebhookPayload(rawPayload);
   const rawId =
     typeof rawPayload.id === "string" && rawPayload.id.trim()
       ? rawPayload.id.trim()
       : normalized.externalId || `live-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+  const incomingTags = Array.isArray(rawPayload.tags)
+    ? rawPayload.tags.filter((t): t is string => typeof t === "string" && Boolean(t.trim()))
+    : normalized.tags;
+  const incomingSlot =
+    typeof rawPayload.slot === "string" && rawPayload.slot.trim()
+      ? rawPayload.slot.trim()
+      : undefined;
 
   const lead: CrmDeal & { externalId?: string; rawType?: string } = {
     id: rawId,
@@ -1956,10 +1986,11 @@ export async function handleWebhookPost(
         ? rawPayload.age.trim()
         : "just now",
     live: true,
-    ...(normalized.tags ? { tags: normalized.tags } : {}),
+    ...(incomingSlot ? { slot: incomingSlot } : {}),
+    ...(incomingTags && incomingTags.length > 0 ? { tags: incomingTags } : {}),
     values:
       rawPayload.values && typeof rawPayload.values === "object" && !Array.isArray(rawPayload.values)
-        ? (rawPayload.values as Record<string, string>)
+        ? (rawPayload.values as Record<string, string | number | boolean | string[]>)
         : {},
     messages: Array.isArray(rawPayload.messages)
       ? (rawPayload.messages as CrmDeal["messages"])
@@ -2001,10 +2032,111 @@ export async function handleWebhookPost(
               connections: { webhooks: [] },
             };
       const existingDeals = Array.isArray(baseState.deals) ? baseState.deals : [];
+      const existingMatch = existingDeals.find(
+        (d): d is Record<string, unknown> =>
+          Boolean(d && typeof d === "object" && (d as Record<string, unknown>).id === lead.id),
+      );
+      const mergedLead =
+        existingMatch && isUpdate
+          ? (() => {
+              const prevValues =
+                existingMatch.values &&
+                typeof existingMatch.values === "object" &&
+                !Array.isArray(existingMatch.values)
+                  ? (existingMatch.values as Record<string, unknown>)
+                  : {};
+              const prevMsgs = Array.isArray(existingMatch.messages)
+                ? (existingMatch.messages as CrmDeal["messages"])
+                : [];
+              const seenMsgIds = new Set(prevMsgs.map((m) => m.id));
+              const nextMsgs = [
+                ...prevMsgs,
+                ...lead.messages.filter((m) => !seenMsgIds.has(m.id)),
+              ];
+              const prevTags = Array.isArray(existingMatch.tags)
+                ? (existingMatch.tags as string[])
+                : [];
+              const nextTags = Array.from(
+                new Set([...prevTags, ...(lead.tags ?? [])]),
+              );
+              return {
+                ...existingMatch,
+                ...lead,
+                ...(nextTags.length > 0 ? { tags: nextTags } : {}),
+                values: { ...prevValues, ...lead.values },
+                messages: nextMsgs,
+              };
+            })()
+          : lead;
+
       const dedupedDeals = existingDeals.filter(
         (d) => !(d && typeof d === "object" && (d as Record<string, unknown>).id === lead.id),
       );
-      baseState.deals = [lead, ...dedupedDeals];
+      baseState.deals = [mergedLead, ...dedupedDeals];
+
+      // Upsert optional structured CalendarEvent
+      if (incomingEvent && incomingEvent.start && incomingEvent.end) {
+        const evtId =
+          typeof incomingEvent.id === "string" && incomingEvent.id.trim()
+            ? incomingEvent.id.trim()
+            : `evt-funnel-${lead.id}`;
+        const evtRecord = {
+          ...incomingEvent,
+          id: evtId,
+          dealId:
+            typeof incomingEvent.dealId === "string" && incomingEvent.dealId.trim()
+              ? incomingEvent.dealId.trim()
+              : lead.id,
+        };
+        const existingEvents = Array.isArray(baseState.events) ? baseState.events : [];
+        const dedupedEvents = existingEvents.filter(
+          (e) => !(e && typeof e === "object" && (e as Record<string, unknown>).id === evtId),
+        );
+        baseState.events = [evtRecord, ...dedupedEvents];
+      }
+
+      // Upsert optional linked Custom Object records
+      if (incomingRecords.length > 0) {
+        let nextRecords = Array.isArray(baseState.records) ? [...baseState.records] : [];
+        for (let i = 0; i < incomingRecords.length; i++) {
+          const rec = incomingRecords[i];
+          if (typeof rec.object !== "string" || !rec.object.trim()) continue;
+          const recId =
+            typeof rec.id === "string" && rec.id.trim()
+              ? rec.id.trim()
+              : `rec-funnel-${rec.object}-${lead.id}-${i}`;
+          const existingIdx = nextRecords.findIndex(
+            (r) => r && typeof r === "object" && (r as Record<string, unknown>).id === recId,
+          );
+          const nextRec: Record<string, unknown> = {
+            ...rec,
+            id: recId,
+            dealId:
+              typeof rec.dealId === "string" && rec.dealId.trim()
+                ? rec.dealId.trim()
+                : lead.id,
+          };
+          if (existingIdx >= 0) {
+            const prevRec = nextRecords[existingIdx] as Record<string, unknown>;
+            const prevVals =
+              prevRec.values && typeof prevRec.values === "object" && !Array.isArray(prevRec.values)
+                ? (prevRec.values as Record<string, unknown>)
+                : {};
+            const nextVals =
+              nextRec.values && typeof nextRec.values === "object" && !Array.isArray(nextRec.values)
+                ? (nextRec.values as Record<string, unknown>)
+                : {};
+            nextRecords[existingIdx] = {
+              ...prevRec,
+              ...nextRec,
+              values: { ...prevVals, ...nextVals },
+            };
+          } else {
+            nextRecords = [nextRec, ...nextRecords];
+          }
+        }
+        baseState.records = nextRecords;
+      }
 
       if (mode === "supabase") {
         await saveSupabaseState(workspace, baseState, env);
