@@ -1202,7 +1202,9 @@ export type CrmStageId =
   | "new-lead"
   | "ai-qualified"
   | "survey-booked"
-  | "proposal-sent";
+  | "proposal-sent"
+  | "contract-signed"
+  | "lost";
 
 export interface CrmMessage {
   id: string;
@@ -1268,6 +1270,18 @@ export const CRM_STAGES: {
     label: "Proposal Sent",
     description: "CAD layout & ROI ledger live",
     accentClass: "bg-sky-400",
+  },
+  {
+    id: "contract-signed",
+    label: "Contract Signed",
+    description: "Agreement signed · install & permits queued",
+    accentClass: "bg-mint",
+  },
+  {
+    id: "lost",
+    label: "Lost",
+    description: "Declined or chose another installer",
+    accentClass: "bg-rose-400",
   },
 ];
 

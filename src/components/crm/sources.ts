@@ -2,8 +2,8 @@ import {
   COMPANIES,
   addDeal,
   addRecord,
-  companyStart,
   companyKey,
+  companyStart,
   dealFields,
   dealValue,
   findCompany,
@@ -58,6 +58,40 @@ export interface ListSource<T extends { id: string } = { id: string }> {
 
 type Names = { person: string; people: string; valueLabel: string };
 
+function evaluateDealFormula(
+  state: CrmState,
+  fields: FieldDef[],
+  deal: CrmDeal,
+  fieldId: string,
+): FieldValue {
+  const def = fields.find((f) => f.id === fieldId);
+  if (def?.type === "formula" && def.formula) {
+    try {
+      return def.formula(
+        {
+          ...deal.values,
+          name: deal.name,
+          title: deal.title,
+          stage: deal.stage,
+          value: deal.value,
+          score: deal.score,
+          owner: deal.owner,
+          slot: deal.slot,
+          company: deal.company,
+          email: deal.email,
+          phone: deal.phone,
+          source: deal.source,
+        },
+        state,
+        deal,
+      );
+    } catch {
+      return undefined;
+    }
+  }
+  return dealValue(deal, fieldId);
+}
+
 export const dealSource = (
   state: CrmState,
   config: Names,
@@ -69,7 +103,7 @@ export const dealSource = (
     plural: config.people,
     fields,
     rows: state.deals,
-    get: dealValue,
+    get: (row, field) => evaluateDealFormula(state, fields, row, field),
     set: setDealValue,
     // Automations stay quiet for a file, or 500 rows would make 500 tasks
     insert: (s, values) => addDeal(s, newDeal(s, values), { rules: false }),
@@ -92,29 +126,90 @@ export const personField = (state: CrmState, person: string): FieldDef => ({
     .map((d) => ({ value: d.id, label: d.name })),
 });
 
-const recordValue = (r: ObjectRecord, field: string): FieldValue =>
-  field === PERSON ? r.dealId : r.values[field];
+const getRecordField = (
+  state: CrmState,
+  fields: FieldDef[],
+  r: ObjectRecord,
+  field: string,
+): FieldValue => {
+  if (field === PERSON) return r.dealId;
+  const def = fields.find((f) => f.id === field);
+  if (def?.type === "formula" && def.formula) {
+    try {
+      const deal = r.dealId
+        ? state.deals.find((d) => d.id === r.dealId)
+        : undefined;
+      return def.formula(r.values, state, deal);
+    } catch {
+      return undefined;
+    }
+  }
+  if (def?.type === "relation" && r.relations?.[field] !== undefined) {
+    return r.relations[field];
+  }
+  return r.values[field];
+};
 
 const withValue = (
   r: ObjectRecord,
   field: string,
   value: FieldValue,
+  isRelation = false,
+): ObjectRecord => {
+  if (field === PERSON) {
+    return { ...r, dealId: value ? String(value) : undefined };
+  }
+  if (isRelation) {
+    const nextRel = { ...(r.relations ?? {}) };
+    if (
+      value === undefined ||
+      value === null ||
+      value === "" ||
+      (Array.isArray(value) && value.length === 0)
+    ) {
+      delete nextRel[field];
+    } else {
+      nextRel[field] = Array.isArray(value)
+        ? value.map(String)
+        : String(value);
+    }
+    return {
+      ...r,
+      relations: nextRel,
+      values: { ...r.values, [field]: value },
+    };
+  }
+  return { ...r, values: { ...r.values, [field]: value } };
+};
+
+const withValues = (
+  r: ObjectRecord,
+  values: FieldValues,
+  fields?: FieldDef[],
+) =>
+  Object.entries(values).reduce<ObjectRecord>((next, [field, value]) => {
+    const def = fields?.find((f) => f.id === field);
+    if (def?.type === "formula" || def?.computed) return next;
+    return withValue(next, field, value, def?.type === "relation");
+  }, r);
+
+export const newRecord = (
+  object: string,
+  values: FieldValues,
+  fields?: FieldDef[],
 ): ObjectRecord =>
-  field === PERSON
-    ? { ...r, dealId: value ? String(value) : undefined }
-    : { ...r, values: { ...r.values, [field]: value } };
+  withValues({ id: uid("rec"), object, values: {} }, values, fields);
 
-const withValues = (r: ObjectRecord, values: FieldValues) =>
-  Object.entries(values).reduce<ObjectRecord>(
-    (next, [field, value]) => withValue(next, field, value),
-    r,
-  );
-
-export const newRecord = (object: string, values: FieldValues): ObjectRecord =>
-  withValues({ id: uid("rec"), object, values: {} }, values);
-
-const updateRecord = (s: CrmState, id: string, values: FieldValues) =>
-  setRecord(s, id, (r) => withValues(r, values));
+const updateRecord = (
+  s: CrmState,
+  id: string,
+  values: FieldValues,
+  fields?: FieldDef[],
+) =>
+  setRecord(s, id, (r) => withValues(r, values, fields), {
+    rules: true,
+    changedField: Object.keys(values)[0],
+  });
 
 /** Columns a company works out from its people */
 export const companyTotals = (config: Names): FieldDef[] => [
@@ -141,23 +236,29 @@ const companySource = (
       $total: sum.$total + d.value,
     });
   }
+  const fields = [...object.fields, ...companyTotals(config)];
   const isName = (field: FieldDef) => field.id === object.fields[0].id;
   return {
     scope: object.id,
     single: object.single.toLowerCase(),
     plural: object.label.toLowerCase(),
-    fields: [...object.fields, ...companyTotals(config)],
+    fields,
     rows: state.records.filter((r) => r.object === object.id),
     get: (r, field) =>
       field === "$people" || field === "$total"
         ? (totals.get(companyKey(r.values.name))?.[field] ?? 0)
-        : r.values[field],
+        : getRecordField(state, fields, r, field),
     set: (s, id, field, value) =>
-      field.computed
+      field.computed || field.type === "formula"
         ? s
         : isName(field)
           ? renameCompany(s, id, value)
-          : setRecord(s, id, (r) => withValue(r, field.id, value)),
+          : setRecord(
+              s,
+              id,
+              (r) => withValue(r, field.id, value, field.type === "relation"),
+              { rules: true, changedField: field.id },
+            ),
     refuse: (id, field, value) => {
       const taken = isName(field) && findCompany(state, value);
       return taken && taken.id !== id
@@ -174,11 +275,20 @@ const companySource = (
           }))
         : addRecord(
             s,
-            newRecord(object.id, { ...companyStart(object), ...values }),
+            newRecord(
+              object.id,
+              { ...companyStart(object), ...values },
+              object.fields,
+            ),
           );
     },
     update: (s, id, { name, ...values }) =>
-      updateRecord(name ? renameCompany(s, id, name) : s, id, values),
+      updateRecord(
+        name ? renameCompany(s, id, name) : s,
+        id,
+        values,
+        object.fields,
+      ),
     match: (rows, values) =>
       rows.find(
         (r) =>
@@ -197,17 +307,25 @@ export const objectSource = (
 ): ListSource<ObjectRecord> => {
   if (object.id === COMPANIES) return companySource(state, config, object);
   const [title, ...rest] = object.fields;
+  const fields = [title, personField(state, config.person), ...rest];
   return {
     scope: object.id,
     single: object.single.toLowerCase(),
     plural: object.label.toLowerCase(),
-    fields: [title, personField(state, config.person), ...rest],
+    fields,
     rows: state.records.filter((r) => r.object === object.id),
-    get: recordValue,
+    get: (r, field) => getRecordField(state, fields, r, field),
     set: (s, id, field, value) =>
-      setRecord(s, id, (r) => withValue(r, field.id, value)),
-    insert: (s, values) => addRecord(s, newRecord(object.id, values)),
-    update: updateRecord,
+      field.computed || field.type === "formula"
+        ? s
+        : setRecord(
+            s,
+            id,
+            (r) => withValue(r, field.id, value, field.type === "relation"),
+            { rules: true, changedField: field.id },
+          ),
+    insert: (s, values) => addRecord(s, newRecord(object.id, values, fields)),
+    update: (s, id, values) => updateRecord(s, id, values, fields),
     remove: removeRecords,
     boardField: object.fields.find((f) => f.type === "choice"),
   };
@@ -216,7 +334,8 @@ export const objectSource = (
 export const titleOf = <T extends { id: string }>(
   source: ListSource<T>,
   row: T,
+  state?: CrmState,
 ) => {
   const [first] = source.fields;
-  return formatValue(first, source.get(row, first.id)) || "No name";
+  return formatValue(first, source.get(row, first.id), state) || "No name";
 };

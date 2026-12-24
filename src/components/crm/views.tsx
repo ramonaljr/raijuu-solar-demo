@@ -1,24 +1,37 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
 import {
+  AlertCircle,
   ArrowUpRight,
+  Building2,
   CalendarDays,
   Check,
+  Layers,
   ListTodo,
   MessageSquare,
   Phone,
   Play,
   Search,
-  Send,
 } from "lucide-react";
-import { toGhlContact, toGhlOpportunity } from "@/lib/ghl";
-import { DealFields, StagePath } from "./panels";
+import type { CrmBackendMode, CrmCapabilities } from "./adapters";
+import { CalendarView } from "./calendar-view";
+import { ConnectionsView } from "./connections-view";
+import { InboxView } from "./inbox-view";
+import { ActionOutputModal, DealFields, StagePath } from "./panels";
 import { RecordCard, RecordList } from "./record-list";
 import { RevenueChart } from "./revenue-chart";
 import { dealSource, objectSource } from "./sources";
-import { ago, day, say } from "./store";
+import {
+  COMPANIES,
+  ago,
+  companies,
+  day,
+  findDuplicates,
+  stageKind,
+  updateSettings,
+} from "./store";
 import { TaskCheck } from "./tasks-view";
 import { Workflows } from "./workflows";
 import {
@@ -32,11 +45,12 @@ import {
   needsReply,
 } from "./ui";
 import {
-  usd,
-  usdShort,
+  formatMoney,
+  formatMoneyShort,
   type CrmConfig,
   type CrmDeal,
   type CrmState,
+  type CurrencyCode,
   type FieldValues,
   type ObjectDef,
 } from "./types";
@@ -74,6 +88,13 @@ export interface ViewProps {
   files: FileStore;
   addSample: () => void;
   reset: () => void;
+  /** Optional v3 runtime & backup hooks passed by crm-shell.tsx */
+  mode?: CrmBackendMode;
+  capabilities?: CrmCapabilities;
+  userRole?: "admin" | "staff";
+  clearSampleData?: () => void;
+  exportBackupJson?: () => string;
+  importBackupJson?: (json: string) => { ok: boolean; error?: string };
 }
 
 const dealAge = (deal: CrmDeal) =>
@@ -89,41 +110,73 @@ export function Overview({
   go,
   select,
   change,
+  notify,
 }: ViewProps) {
-  const last = state.stages[state.stages.length - 1].id;
-  const total = deals.reduce((s, d) => s + d.value, 0);
-  const weighted = deals.reduce(
-    (s, d) =>
-      s + d.value * (state.stages.find((x) => x.id === d.stage)?.odds ?? 0),
+  const [sheet, setSheet] = useState<{ title: string; content: string } | null>(
+    null,
+  );
+  const currency: CurrencyCode =
+    state.settings?.currency ?? config.currency ?? "USD";
+  const money = (n: number) => formatMoney(n, currency);
+  const moneyShort = (n: number) => formatMoneyShort(n, currency);
+
+  const stageById = new Map(state.stages.map((s) => [s.id, s]));
+  const hasExplicitWon = state.stages.some((s) => stageKind(s) === "won");
+  const lastStageId = state.stages[state.stages.length - 1].id;
+
+  const wonDeals = deals.filter((d) => {
+    const st = stageById.get(d.stage);
+    return hasExplicitWon ? stageKind(st) === "won" : d.stage === lastStageId;
+  });
+  const lostDeals = deals.filter(
+    (d) => stageKind(stageById.get(d.stage)) === "lost",
+  );
+  const closedCount = wonDeals.length + lostDeals.length;
+  const closedWonValue = wonDeals.reduce((s, d) => s + d.value, 0);
+  const winRate =
+    closedCount > 0
+      ? (wonDeals.length / closedCount) * 100
+      : deals.length > 0
+        ? (wonDeals.length / deals.length) * 100
+        : 0;
+
+  const openDeals = deals.filter(
+    (d) => stageKind(stageById.get(d.stage)) === "open",
+  );
+  const total = openDeals.reduce((s, d) => s + d.value, 0);
+  const weighted = openDeals.reduce(
+    (s, d) => s + d.value * (stageById.get(d.stage)?.odds ?? 0),
     0,
   );
-  const reached = deals.filter((d) => d.stage === last).length;
   const avg = deals.length
     ? deals.reduce((s, d) => s + d.score, 0) / deals.length
     : 0;
 
   const tiles = [
     {
-      label: "Total pipeline",
+      label: "Open pipeline",
       value: total,
-      format: usd,
-      note: `${deals.length} open deals`,
+      format: money,
+      note: `${openDeals.length} open · Weighted ${moneyShort(weighted)}`,
       tone: "bg-[var(--c-a)] text-[var(--c-a-ink)]",
       view: "pipeline" as const,
     },
     {
-      label: "Weighted pipeline",
-      value: weighted,
-      format: usd,
-      note: "Value times stage odds",
+      label: "Closed won",
+      value: closedWonValue,
+      format: money,
+      note: `${wonDeals.length} won ${wonDeals.length === 1 ? "deal" : "deals"}`,
       tone: "bg-[var(--c-b)] text-[var(--c-b-ink)]",
       view: "pipeline" as const,
     },
     {
-      label: state.stages[state.stages.length - 1].label,
-      value: deals.length ? (reached / deals.length) * 100 : 0,
+      label: "Win rate",
+      value: winRate,
       format: (n: number) => `${Math.round(n)}%`,
-      note: `${reached} of ${deals.length} ${config.people}`,
+      note:
+        closedCount > 0
+          ? `${wonDeals.length} won of ${closedCount} closed`
+          : `${wonDeals.length} of ${deals.length} ${config.people}`,
       tone: "bg-[var(--c-dark)] text-[var(--c-dark-ink)]",
       view: "contacts" as const,
     },
@@ -138,13 +191,27 @@ export function Overview({
   ];
 
   const due = state.tasks.filter((t) => t.due && t.due <= day());
-  const open = due.filter((t) => !t.done).length;
+  const openTasks = due.filter((t) => !t.done).length;
   const max = Math.max(
     1,
     ...state.stages.map((s) =>
       deals.filter((d) => d.stage === s.id).reduce((n, d) => n + d.value, 0),
     ),
   );
+
+  const extras = config.overviewExtras ?? [];
+  const extraToneClass = (tone?: string) => {
+    switch (tone) {
+      case "accent":
+        return "bg-[var(--c-a)] text-[var(--c-a-ink)]";
+      case "positive":
+        return "bg-[var(--c-b)] text-[var(--c-b-ink)]";
+      case "warning":
+        return "bg-[var(--c-hi)] text-[var(--c-hi-ink)]";
+      default:
+        return "bg-[var(--c-card)] text-[var(--c-ink)]";
+    }
+  };
 
   return (
     <div className="space-y-3">
@@ -170,22 +237,76 @@ export function Overview({
               <span className="block text-[clamp(1.35rem,2.4vw,2rem)] font-semibold leading-none tracking-[-0.02em] tabular-nums">
                 <CountUp value={t.value} format={t.format} />
               </span>
-              <span className="mt-2 block text-[12px] opacity-90">
-                {t.note}
-              </span>
+              <span className="mt-2 block text-[12px] opacity-90">{t.note}</span>
             </span>
           </motion.button>
         ))}
       </div>
 
+      {/* Industry-specific Overview Extra Cards */}
+      {extras.length > 0 && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {extras.map((ext) => {
+            const action = (
+              ext as typeof ext & {
+                action?: {
+                  label: string;
+                  run: (s: CrmState) => { title: string; content: string };
+                };
+              }
+            ).action;
+            return (
+              <section
+                key={ext.id}
+                className={`flex flex-col justify-between rounded-[var(--c-r)] p-4 ${extraToneClass(ext.tone)}`}
+              >
+                <div>
+                  <p className="text-[12px] font-medium opacity-80">
+                    {ext.label}
+                  </p>
+                  <p className="mt-2 text-[1.4rem] font-semibold leading-none tracking-[-0.02em] tabular-nums">
+                    {ext.value(state)}
+                  </p>
+                  {ext.detail && (
+                    <p className="mt-1.5 text-[12px] opacity-80">
+                      {ext.detail(state)}
+                    </p>
+                  )}
+                </div>
+                {action && (
+                  <button
+                    type="button"
+                    onClick={() => setSheet(action.run(state))}
+                    className="mt-3 inline-flex w-fit items-center gap-1 rounded-[var(--c-p)] border border-current/25 bg-black/5 px-2.5 py-1 text-[11px] font-semibold transition-colors hover:bg-black/10 focus-visible:outline-2 focus-visible:outline-[var(--c-ink)]"
+                  >
+                    {action.label}
+                    <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
+
       <div className="grid gap-3 lg:grid-cols-[1.9fr_1fr]">
-        <RevenueChart monthly={config.monthly} target={config.monthlyTarget} />
+        <RevenueChart
+          monthly={config.monthly}
+          target={state.settings?.monthlyTarget ?? config.monthlyTarget}
+          state={state}
+          config={config}
+          currency={currency}
+          onTargetChange={(monthlyTarget) =>
+            change(
+              (s) => updateSettings(s, { monthlyTarget }),
+              "Monthly target updated",
+            )
+          }
+        />
         <Card
           title="Today"
-          note={`${open} to go`}
-          action={
-            <PillButton onClick={() => go("tasks")}>All tasks</PillButton>
-          }
+          note={`${openTasks} to go`}
+          action={<PillButton onClick={() => go("tasks")}>All tasks</PillButton>}
         >
           <ul className="space-y-1">
             {due.slice(0, 6).map((t) => {
@@ -234,7 +355,7 @@ export function Overview({
       </div>
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        <Card title="Pipeline by stage" note={usdShort(total)}>
+        <Card title="Pipeline by stage" note={moneyShort(total)}>
           <ul className="space-y-3">
             {state.stages.map((s) => {
               const list = deals.filter((d) => d.stage === s.id);
@@ -244,7 +365,7 @@ export function Overview({
                   <div className="flex justify-between gap-3 text-[13px]">
                     <span className="truncate font-medium">{s.label}</span>
                     <span className="shrink-0 tabular-nums text-[var(--c-muted)]">
-                      {list.length} · {usdShort(sum)}
+                      {list.length} · {moneyShort(sum)}
                     </span>
                   </div>
                   <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-[var(--c-bg)]">
@@ -262,7 +383,7 @@ export function Overview({
         </Card>
         <Card title="Biggest open deals">
           <ul className="divide-y divide-[var(--c-line)]">
-            {[...deals]
+            {[...openDeals]
               .sort((a, b) => b.value - a.value)
               .slice(0, 5)
               .map((d) => (
@@ -281,7 +402,7 @@ export function Overview({
                       </span>
                     </span>
                     <span className="shrink-0 text-[14px] font-semibold tabular-nums">
-                      {usd(d.value)}
+                      {money(d.value)}
                     </span>
                   </button>
                 </li>
@@ -318,6 +439,15 @@ export function Overview({
           </ul>
         </Card>
       </div>
+
+      {sheet && (
+        <ActionOutputModal
+          title={sheet.title}
+          content={sheet.content}
+          onClose={() => setSheet(null)}
+          notify={notify}
+        />
+      )}
     </div>
   );
 }
@@ -325,7 +455,9 @@ export function Overview({
 /* ---------------------------------------------------------------- Pipeline */
 
 export function Pipeline(props: ViewProps) {
-  const { config, state, change, notify, openDeal, openNew } = props;
+  const { config, state, change, notify, openDeal, openRecord, openNew } = props;
+  const currency: CurrencyCode =
+    state.settings?.currency ?? config.currency ?? "USD";
   return (
     <RecordList
       source={dealSource(state, config)}
@@ -333,13 +465,24 @@ export function Pipeline(props: ViewProps) {
       change={change}
       notify={notify}
       open={openDeal}
+      currency={currency}
+      savedViews={config.savedViews}
+      onOpenRelation={(target, id) =>
+        target === "deals" ? openDeal(id) : openRecord(id)
+      }
       add={(stage) => openNew("deals", stage ? { stage } : {})}
-      card={(d) => <DealCard deal={d} />}
+      card={(d) => <DealCard deal={d} currency={currency} />}
     />
   );
 }
 
-function DealCard({ deal }: { deal: CrmDeal }) {
+function DealCard({
+  deal,
+  currency,
+}: {
+  deal: CrmDeal;
+  currency: CurrencyCode;
+}) {
   return (
     <>
       <div className="flex items-start justify-between gap-2">
@@ -353,7 +496,7 @@ function DealCard({ deal }: { deal: CrmDeal }) {
       </div>
       <div className="mt-3 flex items-center justify-between gap-2">
         <span className="text-[15px] font-semibold tabular-nums">
-          {usd(deal.value)}
+          {formatMoney(deal.value, currency)}
         </span>
         <span className="flex min-w-0 items-center gap-2 text-[12px] text-[var(--c-muted)]">
           <span className="truncate">{dealAge(deal)}</span>
@@ -369,8 +512,10 @@ export function Records({
   object,
   ...props
 }: ViewProps & { object: ObjectDef }) {
-  const { config, state, change, notify, openRecord, openNew } = props;
+  const { config, state, change, notify, openDeal, openRecord, openNew } = props;
   const source = objectSource(state, config, object);
+  const currency: CurrencyCode =
+    state.settings?.currency ?? config.currency ?? "USD";
   return (
     <RecordList
       source={source}
@@ -378,13 +523,20 @@ export function Records({
       change={change}
       notify={notify}
       open={openRecord}
+      currency={currency}
+      savedViews={config.savedViews}
+      onOpenRelation={(target, id) =>
+        target === "deals" ? openDeal(id) : openRecord(id)
+      }
       add={(column) =>
         openNew(
           object.id,
           column && source.boardField ? { [source.boardField.id]: column } : {},
         )
       }
-      card={(r) => <RecordCard source={source} row={r} />}
+      card={(r) => (
+        <RecordCard source={source} row={r} state={state} currency={currency} />
+      )}
     />
   );
 }
@@ -392,16 +544,59 @@ export function Records({
 /* ---------------------------------------------------------------- Contacts */
 
 export function Contacts(props: ViewProps) {
-  const { config, state, deals, selected, select, go, change } = props;
+  const { config, state, deals, selected, select, openRecord, go, change } =
+    props;
   const [query, setQuery] = useState("");
+  const currency: CurrencyCode =
+    state.settings?.currency ?? config.currency ?? "USD";
+
+  const duplicateGroups = useMemo(() => findDuplicates(state), [state]);
+
   const shown = deals.filter((d) =>
     `${d.name} ${d.company ?? ""} ${d.email ?? ""}`
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
   );
+
+  // Linked companies & custom object records for the selected contact
+  const linkedCompanies = useMemo(() => {
+    if (!selected) return [];
+    const allCo = companies(state);
+    const idSet = new Set(selected.companyIds ?? []);
+    const primaryKey = (selected.company ?? "").trim().toLowerCase();
+    return allCo.filter(
+      (c) =>
+        idSet.has(c.id) ||
+        (primaryKey &&
+          String(c.values.name ?? "").trim().toLowerCase() === primaryKey),
+    );
+  }, [state, selected]);
+
+  const linkedRecords = useMemo(() => {
+    if (!selected) return [];
+    return state.records.filter(
+      (r) => r.object !== COMPANIES && r.dealId === selected.id,
+    );
+  }, [state, selected]);
+
   return (
     <div className="grid gap-3 lg:grid-cols-[300px_1fr] xl:grid-cols-[300px_1fr_320px]">
       <Card className="lg:row-span-2 xl:row-span-1">
+        {duplicateGroups.length > 0 && (
+          <button
+            type="button"
+            onClick={() => go("pipeline")}
+            className="mb-3 flex w-full items-center justify-between gap-2 rounded-[calc(var(--c-r)*0.55)] border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-left text-[12px] font-semibold transition-colors hover:bg-amber-500/20"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <AlertCircle className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+              {duplicateGroups.length} duplicate{" "}
+              {duplicateGroups.length === 1 ? "group" : "groups"}
+            </span>
+            <span className="underline underline-offset-2">Review</span>
+          </button>
+        )}
+
         <div className="relative mb-3">
           <Search
             className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--c-muted)]"
@@ -443,6 +638,9 @@ export function Contacts(props: ViewProps) {
               state={state}
               change={change}
               deal={selected}
+              onOpenRelation={(target, id) =>
+                target === "deals" ? props.openDeal(id) : openRecord(id)
+              }
             />
           </Card>
           <div className="space-y-3">
@@ -455,7 +653,7 @@ export function Contacts(props: ViewProps) {
               </h2>
               <p className="mt-1 text-[13px]">{selected.title}</p>
               <p className="mt-3 text-[1.6rem] font-semibold tabular-nums">
-                {usd(selected.value)}
+                {formatMoney(selected.value, currency)}
               </p>
               <p className="text-[12px]">{config.valueLabel}</p>
               <PillButton
@@ -470,9 +668,64 @@ export function Contacts(props: ViewProps) {
                 Open messages
               </PillButton>
             </section>
+
             <Card title="Stage">
               <StagePath state={state} deal={selected} change={change} />
             </Card>
+
+            {(linkedCompanies.length > 0 || linkedRecords.length > 0) && (
+              <Card
+                title="Linked records"
+                note={`${linkedCompanies.length + linkedRecords.length}`}
+              >
+                <ul className="space-y-1.5">
+                  {linkedCompanies.map((c) => (
+                    <li key={c.id}>
+                      <button
+                        type="button"
+                        onClick={() => openRecord(c.id)}
+                        className="flex w-full items-center gap-2.5 rounded-[calc(var(--c-r)*0.5)] bg-[var(--c-bg)] px-3 py-2 text-left text-[13px] transition-colors hover:opacity-85"
+                      >
+                        <Building2
+                          className="h-4 w-4 shrink-0 text-[var(--c-muted)]"
+                          aria-hidden="true"
+                        />
+                        <span className="min-w-0 flex-1 truncate font-medium">
+                          {String(c.values.name ?? "Company")}
+                        </span>
+                        <span className="text-[11px] text-[var(--c-muted)]">
+                          Company
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                  {linkedRecords.map((r) => {
+                    const obj = state.objects.find((o) => o.id === r.object);
+                    const titleKey = obj?.fields[0]?.id ?? "name";
+                    return (
+                      <li key={r.id}>
+                        <button
+                          type="button"
+                          onClick={() => openRecord(r.id)}
+                          className="flex w-full items-center gap-2.5 rounded-[calc(var(--c-r)*0.5)] bg-[var(--c-bg)] px-3 py-2 text-left text-[13px] transition-colors hover:opacity-85"
+                        >
+                          <Layers
+                            className="h-4 w-4 shrink-0 text-[var(--c-muted)]"
+                            aria-hidden="true"
+                          />
+                          <span className="min-w-0 flex-1 truncate font-medium">
+                            {String(r.values[titleKey] ?? obj?.single ?? r.id)}
+                          </span>
+                          <span className="text-[11px] text-[var(--c-muted)]">
+                            {obj?.single ?? r.object}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Card>
+            )}
           </div>
         </>
       )}
@@ -531,305 +784,14 @@ function PersonRow({
 
 /* ------------------------------------------------------------------- Inbox */
 
-export function Inbox({
-  config,
-  deals,
-  selected,
-  select,
-  openDeal,
-  openNew,
-  change,
-}: ViewProps) {
-  const [draft, setDraft] = useState("");
-  const [typingFor, setTypingFor] = useState<string | null>(null);
-  const log = useRef<HTMLDivElement | null>(null);
-  const timer = useRef<number | null>(null);
-  const count = selected?.messages.length ?? 0;
-
-  useEffect(() => {
-    const el = log.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [count, selected?.id, typingFor]);
-
-  useEffect(
-    () => () => {
-      if (timer.current) window.clearTimeout(timer.current);
-    },
-    [],
-  );
-
-  function ask(deal: CrmDeal, text: string, reply: string) {
-    if (typingFor) return;
-    change((s) => say(s, deal.id, "in", text));
-    setTypingFor(deal.id);
-    timer.current = window.setTimeout(() => {
-      change((s) => say(s, deal.id, "auto", reply));
-      setTypingFor(null);
-    }, 1100);
-  }
-
-  function send() {
-    if (!selected || !draft.trim()) return;
-    change((s) => say(s, selected.id, "out", draft.trim()));
-    setDraft("");
-  }
-
-  return (
-    <div className="grid gap-3 lg:grid-cols-[320px_1fr]">
-      <Card>
-        <ul className="relative max-h-[220px] space-y-1 overflow-y-auto lg:max-h-[620px]">
-          {deals.map((d) => (
-            <li key={d.id}>
-              <PersonRow
-                deal={d}
-                active={selected?.id === d.id}
-                select={select}
-              />
-            </li>
-          ))}
-        </ul>
-      </Card>
-      {!selected && <NoPeople config={config} openNew={openNew} />}
-      {selected && (
-        <Card className="flex min-h-[560px] flex-col">
-          <div className="flex items-center justify-between gap-3 border-b border-[var(--c-line)] pb-4">
-            <div className="flex min-w-0 items-center gap-3">
-              <Avatar name={selected.name} size={44} />
-              <div className="min-w-0">
-                <h2 className="truncate text-[16px] font-semibold">
-                  {selected.name}
-                </h2>
-                <p className="truncate text-[13px] text-[var(--c-muted)]">
-                  {selected.title}
-                </p>
-              </div>
-            </div>
-            <PillButton onClick={() => openDeal(selected.id)}>
-              Open profile
-            </PillButton>
-          </div>
-
-          <div
-            ref={log}
-            role="log"
-            aria-label={`Messages with ${selected.name}`}
-            tabIndex={0}
-            className="max-h-[420px] min-h-[240px] flex-1 space-y-3 overflow-y-auto py-4 focus-visible:outline-2 focus-visible:outline-[var(--c-ink)]"
-          >
-            {selected.messages.map((m) =>
-              m.role === "system" ? (
-                <p
-                  key={m.id}
-                  className="text-center text-[12px] text-[var(--c-muted)]"
-                >
-                  {m.text}
-                </p>
-              ) : (
-                <motion.div
-                  key={m.id}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className={`flex ${m.role === "in" ? "justify-start" : "justify-end"}`}
-                >
-                  <div
-                    className={`max-w-[85%] rounded-[calc(var(--c-r)*0.8)] px-4 py-3 text-[14px] leading-relaxed sm:max-w-[70%] ${m.role === "in" ? "bg-[var(--c-bg)]" : "bg-[var(--c-a)] text-[var(--c-a-ink)]"}`}
-                  >
-                    {m.text}
-                    <span className="mt-1 block text-[12px] opacity-80">
-                      {m.role === "in"
-                        ? selected.name.split(" ")[0]
-                        : m.role === "auto"
-                          ? "Automatic reply"
-                          : "You"}
-                      {" · "}
-                      {m.time}
-                    </span>
-                  </div>
-                </motion.div>
-              ),
-            )}
-            {typingFor === selected.id && (
-              <p className="text-right text-[13px] text-[var(--c-muted)]">
-                Writing an automatic reply…
-              </p>
-            )}
-          </div>
-
-          <div className="border-t border-[var(--c-line)] pt-4">
-            <p className="mb-2 text-[12px] text-[var(--c-muted)]">
-              Try a {config.person} message
-            </p>
-            <div className="mb-3 flex flex-wrap gap-2">
-              {config.asks.map((a) => (
-                <PillButton
-                  key={a.text}
-                  disabled={typingFor !== null}
-                  className="!whitespace-normal py-2 text-left"
-                  onClick={() => ask(selected, a.text, a.reply(selected))}
-                >
-                  {a.text}
-                </PillButton>
-              ))}
-            </div>
-            <form
-              className="flex gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                send();
-              }}
-            >
-              <input
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                placeholder={`Reply to ${selected.name.split(" ")[0]}`}
-                aria-label={`Reply to ${selected.name}`}
-                className={`${inputClass} px-4`}
-              />
-              <PillButton solid type="submit" disabled={!draft.trim()}>
-                <Send className="h-4 w-4" aria-hidden="true" />
-                Send
-              </PillButton>
-            </form>
-          </div>
-        </Card>
-      )}
-    </div>
-  );
+export function Inbox(props: ViewProps) {
+  return <InboxView {...props} />;
 }
 
 /* ---------------------------------------------------------------- Calendar */
 
-const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-const HOURS = Array.from({ length: 10 }, (_, i) => i + 9);
-
-function parseSlot(slot: string) {
-  const text = slot.toLowerCase();
-  const day = DAYS.findIndex((d) => new RegExp(`\\b${d}`).test(text));
-  const time = text.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)/);
-  if (!time) return null;
-  const hour = (Number(time[1]) % 12) + (time[3] === "pm" ? 12 : 0);
-  if (hour < HOURS[0] || hour > HOURS[HOURS.length - 1]) return null;
-  return { day, hour };
-}
-
-export function Calendar({ config, deals, openDeal }: ViewProps) {
-  const today = (new Date().getDay() + 6) % 7;
-  const booked = deals.filter((d) => d.slot);
-  const placed = booked.flatMap((deal) => {
-    const at = parseSlot(deal.slot ?? "");
-    if (!at) return [];
-    const day =
-      at.day >= 0
-        ? at.day
-        : /tomorrow/i.test(deal.slot ?? "")
-          ? (today + 1) % 7
-          : today;
-    return [{ deal, day, hour: at.hour }];
-  });
-  const rest = booked.filter((d) => !placed.some((p) => p.deal.id === d.id));
-
-  return (
-    <div className="grid gap-3 xl:grid-cols-[1fr_300px]">
-      <Card
-        title="This week"
-        note={`${placed.length} on the calendar`}
-        className="hidden md:block"
-      >
-        <div className="grid grid-cols-[56px_repeat(7,minmax(0,1fr))]">
-          <span />
-          {DAYS.map((d, i) => (
-            <span
-              key={d}
-              className={`mx-1 mb-2 rounded-[var(--c-p)] py-1.5 text-center text-[13px] font-semibold capitalize ${i === today ? "bg-[var(--c-dark)] text-[var(--c-dark-ink)]" : ""}`}
-            >
-              {d}
-            </span>
-          ))}
-          {HOURS.map((h) => (
-            <div key={h} className="contents">
-              <span className="pt-1 text-[12px] text-[var(--c-muted)]">
-                {((h + 11) % 12) + 1} {h < 12 ? "AM" : "PM"}
-              </span>
-              {DAYS.map((d, i) => (
-                <div
-                  key={d}
-                  className={`min-h-[52px] min-w-0 space-y-1 border-t border-[var(--c-line)] p-1 ${i === today ? "bg-[color-mix(in_oklab,var(--c-hi)_45%,transparent)]" : ""}`}
-                >
-                  {placed
-                    .filter((p) => p.day === i && p.hour === h)
-                    .map(({ deal }) => (
-                      <button
-                        key={deal.id}
-                        type="button"
-                        onClick={() => openDeal(deal.id)}
-                        className="block w-full truncate rounded-[calc(var(--c-r)*0.5)] bg-[var(--c-a)] px-2 py-2 text-left text-[12px] font-semibold text-[var(--c-a-ink)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--c-ink)]"
-                      >
-                        {deal.name}
-                      </button>
-                    ))}
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
-      </Card>
-      <div className="space-y-3">
-        <Card title="Bookings">
-          {placed.length ? (
-            <ul className="space-y-1">
-              {[...placed]
-                .sort((a, b) => a.day - b.day || a.hour - b.hour)
-                .map(({ deal }) => (
-                  <SlotRow key={deal.id} deal={deal} openDeal={openDeal} />
-                ))}
-            </ul>
-          ) : (
-            <p className="text-[14px] text-[var(--c-muted)]">
-              Nothing booked yet. Finish the {config.person} form and pick a
-              time to see it here.
-            </p>
-          )}
-        </Card>
-        {rest.length > 0 && (
-          <Card title="No fixed time">
-            <ul className="space-y-1">
-              {rest.map((d) => (
-                <SlotRow key={d.id} deal={d} openDeal={openDeal} />
-              ))}
-            </ul>
-          </Card>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function SlotRow({
-  deal,
-  openDeal,
-}: {
-  deal: CrmDeal;
-  openDeal: (id: string) => void;
-}) {
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={() => openDeal(deal.id)}
-        className="flex min-h-12 w-full items-center gap-3 py-1 text-left focus-visible:outline-2 focus-visible:outline-[var(--c-ink)]"
-      >
-        <Avatar name={deal.name} />
-        <span className="min-w-0">
-          <span className="block truncate text-[14px] font-medium">
-            {deal.name}
-          </span>
-          <span className="block text-[12px] text-[var(--c-muted)]">
-            {deal.slot}
-          </span>
-        </span>
-      </button>
-    </li>
-  );
+export function Calendar(props: ViewProps) {
+  return <CalendarView {...props} />;
 }
 
 /* ------------------------------------------------------------- Automations */
@@ -911,55 +873,6 @@ export function Automations(props: ViewProps) {
 
 /* ------------------------------------------------------------- Connections */
 
-export function Connections({ state, deals, selected }: ViewProps) {
-  const deal = selected ?? deals[0];
-  const target = {
-    locationId: "YOUR_LOCATION_ID",
-    pipelineId: "YOUR_PIPELINE_ID",
-    stageIds: Object.fromEntries(
-      state.stages.map((s) => [s.id, `STAGE_ID: ${s.label}`]),
-    ),
-  };
-  return (
-    <div className="grid gap-3 lg:grid-cols-2">
-      <Card title="Your own CRM">
-        <p className="inline-flex rounded-[var(--c-p)] bg-[var(--c-hi)] px-3 py-1 text-[13px] font-semibold text-[var(--c-hi-ink)]">
-          Not connected. Showing sample data.
-        </p>
-        <p className="mt-4 text-[14px] leading-relaxed text-[var(--c-muted)]">
-          Every stage here lines up with one stage in your own CRM.
-          Once an account is linked, a finished form can create the contact and
-          its deal there.
-        </p>
-        <h3 className="mb-2 mt-5 text-[14px] font-semibold">Stage match</h3>
-        <ul className="divide-y divide-[var(--c-line)] text-[14px]">
-          {state.stages.map((s) => (
-            <li key={s.id} className="flex justify-between gap-3 py-2.5">
-              <span className="font-medium">{s.label}</span>
-              <span className="text-[var(--c-muted)]">
-                Waiting for stage ID
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Card>
-      {deal && (
-        <Card title="What would be sent" note={deal.name}>
-          <pre
-            tabIndex={0}
-            className="max-h-[460px] overflow-auto rounded-[calc(var(--c-r)*0.7)] bg-[var(--c-dark)] p-4 font-[ui-monospace,Menlo,monospace] text-[12px] leading-relaxed text-[var(--c-dark-ink)]"
-          >
-            {JSON.stringify(
-              {
-                contact: toGhlContact(deal, target),
-                opportunity: toGhlOpportunity(deal, target, "NEW_CONTACT_ID"),
-              },
-              null,
-              2,
-            )}
-          </pre>
-        </Card>
-      )}
-    </div>
-  );
+export function Connections(props: ViewProps) {
+  return <ConnectionsView {...props} />;
 }

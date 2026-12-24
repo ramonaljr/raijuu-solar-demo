@@ -1,8 +1,15 @@
 "use client";
 
 import { CrmShell } from "@/components/crm/crm-shell";
-import { day } from "@/components/crm/store";
-import type { CrmConfig, CrmProps } from "@/components/crm/types";
+import { addNote, day } from "@/components/crm/store";
+import {
+  formatMoney,
+  type CrmConfig,
+  type CrmDeal,
+  type CrmProps,
+  type CrmState,
+  type StageKind,
+} from "@/components/crm/types";
 import {
   CRM_SIMULATED_AD_LEADS,
   CRM_STAGES,
@@ -10,9 +17,17 @@ import {
   buildWebhookPayload,
   scoreSolarLead,
   type CrmLead,
+  type CrmStageId,
 } from "@/lib/solvale-data";
 
-const ODDS = [0.1, 0.35, 0.65, 0.85];
+const STAGE_META: Record<CrmStageId, { odds: number; kind: StageKind }> = {
+  "new-lead": { odds: 0.1, kind: "open" },
+  "ai-qualified": { odds: 0.35, kind: "open" },
+  "survey-booked": { odds: 0.65, kind: "open" },
+  "proposal-sent": { odds: 0.85, kind: "open" },
+  "contract-signed": { odds: 1, kind: "won" },
+  lost: { odds: 0, kind: "lost" },
+};
 
 const PROPERTY = {
   residential: "Home",
@@ -20,8 +35,106 @@ const PROPERTY = {
   "new-construction": "New build",
 } as const;
 
+const slotAt = (offsetDays: number, hour: number, minute = 0) =>
+  `${day(offsetDays)}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+
+function monthlyLoanPayment(principal: number, annualRate = 0.0599, years = 25) {
+  if (principal <= 0) return 0;
+  const r = annualRate / 12;
+  const n = years * 12;
+  return Math.round((principal * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1));
+}
+
+function buildSolarProposalNote(deal: CrmDeal, state: CrmState): string {
+  const cur = state.settings?.currency ?? "USD";
+  const bill = Number(deal.values.bill ?? 340);
+  const property = String(deal.values.property ?? "Home");
+  const isCommercial = property === "Business";
+  const wantsBattery =
+    Boolean(deal.values.battery) || /battery|storage/i.test(deal.title);
+  const grossCost = Number(deal.value ?? 0);
+  const costPerWatt = isCommercial ? 2.35 : 2.85;
+  const estKw =
+    grossCost > 0
+      ? Number(Math.max(4, grossCost / (costPerWatt * 1000)).toFixed(1))
+      : Number(Math.max(5.2, (bill / 0.24) * 12 / 1450).toFixed(1));
+  const panels = Math.max(10, Math.round((estKw * 1000) / 400));
+  const itcCredit = Math.round(grossCost * 0.3);
+  const netCost = Math.max(0, grossCost - itcCredit);
+  const loanMonthly = monthlyLoanPayment(netCost);
+  const batteryText = wantsBattery
+    ? "15 kWh LFP basalt battery included"
+    : "Optional 15 kWh battery add-on (+$11,500 before ITC)";
+  const delta = bill - loanMonthly;
+  const deltaLabel =
+    delta >= 0
+      ? `Est. ${formatMoney(delta, cur)}/mo lower than current bill`
+      : `${formatMoney(Math.abs(delta), cur)}/mo vs current bill (full backup + hedge)`;
+
+  return [
+    `Solar Proposal Summary — ${deal.name}`,
+    `• System size: ${estKw} kW (${panels} × 400W panels)`,
+    `• Storage: ${batteryText}`,
+    `• Gross system price: ${formatMoney(grossCost, cur)}`,
+    `• Federal ITC (30% credit): -${formatMoney(itcCredit, cur)}`,
+    `• Net cost after ITC: ${formatMoney(netCost, cur)}`,
+    `• Financing: ${String(deal.values.financing ?? "Solar Loan")} (${String(deal.values.loanStatus ?? "Pending")})`,
+    `• Est. 25-yr loan (5.99% APR): ${formatMoney(loanMonthly, cur)}/mo vs ${formatMoney(bill, cur)}/mo bill (${deltaLabel})`,
+  ].join("\n");
+}
+
+const LEAD_DEFAULTS: Record<
+  string,
+  { financing: string; loanStatus: string; roof: number; utility: string; battery: boolean; ptoDate?: string }
+> = {
+  "lead-elena-morales": {
+    financing: "Solar Loan",
+    loanStatus: "Pending",
+    roof: 6,
+    utility: "Austin Energy",
+    battery: true,
+  },
+  "lead-veridian-clinic": {
+    financing: "Cash",
+    loanStatus: "Not needed",
+    roof: 9,
+    utility: "Pedernales Electric",
+    battery: true,
+  },
+  "lead-lucas-nguyen": {
+    financing: "Solar Loan",
+    loanStatus: "Pending",
+    roof: 11,
+    utility: "Austin Energy",
+    battery: false,
+  },
+  "lead-tara-kim": {
+    financing: "Solar Loan",
+    loanStatus: "Approved",
+    roof: 4,
+    utility: "Austin Energy",
+    battery: true,
+  },
+  "lead-oakwood-build": {
+    financing: "Cash",
+    loanStatus: "Not needed",
+    roof: 0,
+    utility: "Pedernales Electric",
+    battery: true,
+    ptoDate: day(65),
+  },
+  "lead-brent-foster": {
+    financing: "Lease / PPA",
+    loanStatus: "Approved",
+    roof: 5,
+    utility: "Austin Energy",
+    battery: true,
+  },
+};
+
 const CONFIG: CrmConfig<CrmLead> = {
   brand: "Solvale",
+  basePath: "/solar-demo",
   greetingName: "Jordan",
   person: "homeowner",
   people: "homeowners",
@@ -31,10 +144,11 @@ const CONFIG: CrmConfig<CrmLead> = {
     291000, 246000, 198000,
   ],
   monthlyTarget: 300000,
-  stages: CRM_STAGES.map((s, i) => ({
+  stages: CRM_STAGES.map((s) => ({
     id: s.id,
     label: s.label,
-    odds: ODDS[i],
+    odds: STAGE_META[s.id].odds,
+    kind: STAGE_META[s.id].kind,
   })),
   theme: {
     bg: "#ececec",
@@ -83,12 +197,12 @@ const CONFIG: CrmConfig<CrmLead> = {
     },
     {
       text: "Can someone come on Thursday?",
-      reply: (d) =>
+      reply: () =>
         "Yes, there are survey slots on Thursday. Reply with morning or afternoon and we will hold one.",
     },
     {
       text: "Do you handle the permits?",
-      reply: (d) =>
+      reply: () =>
         "Yes. We prepare the city permit and the utility paperwork, and send you copies.",
     },
   ],
@@ -105,8 +219,62 @@ const CONFIG: CrmConfig<CrmLead> = {
     { id: "roof", label: "Roof age in years", type: "number" },
     { id: "utility", label: "Utility company", type: "text" },
     { id: "battery", label: "Wants a battery", type: "yesno" },
+    {
+      id: "financing",
+      label: "Financing",
+      type: "choice",
+      options: ["Cash", "Solar Loan", "Lease / PPA"],
+    },
+    {
+      id: "loanStatus",
+      label: "Loan status",
+      type: "choice",
+      options: ["Not needed", "Pending", "Approved", "Declined"],
+    },
+    {
+      id: "itcCredit",
+      label: "ITC 30% Credit",
+      type: "formula",
+      formula: (row, state, deal) => {
+        const value = Number(deal?.value ?? row.value ?? 0);
+        return formatMoney(Math.round(value * 0.3), state.settings?.currency ?? "USD");
+      },
+    },
+    {
+      id: "netCost",
+      label: "Net Cost",
+      type: "formula",
+      formula: (row, state, deal) => {
+        const value = Number(deal?.value ?? row.value ?? 0);
+        return formatMoney(Math.round(value * 0.7), state.settings?.currency ?? "USD");
+      },
+    },
+    { id: "ptoDate", label: "PTO Date", type: "date" },
   ],
   objects: [
+    {
+      id: "surveys",
+      label: "Site Surveys",
+      single: "Site Survey",
+      fields: [
+        { id: "name", label: "Survey", type: "text" },
+        {
+          id: "status",
+          label: "Status",
+          type: "choice",
+          options: ["Scheduled", "In progress", "Complete", "Rescheduled"],
+        },
+        {
+          id: "roofType",
+          label: "Roof type",
+          type: "choice",
+          options: ["Shingle", "Tile", "Metal", "Flat TPO"],
+        },
+        { id: "shadePct", label: "Shade %", type: "percent" },
+        { id: "date", label: "Survey date", type: "date" },
+        { id: "notes", label: "Notes", type: "text" },
+      ],
+    },
     {
       id: "installs",
       label: "Installs",
@@ -126,7 +294,7 @@ const CONFIG: CrmConfig<CrmLead> = {
           id: "crew",
           label: "Crew",
           type: "choice",
-          options: ["Crew A", "Crew B"],
+          options: ["Crew A", "Crew B", "Survey Team"],
         },
         { id: "date", label: "Install date", type: "date" },
       ],
@@ -146,6 +314,12 @@ const CONFIG: CrmConfig<CrmLead> = {
         { id: "office", label: "Office", type: "text" },
         { id: "filed", label: "Filed on", type: "date" },
         { id: "due", label: "Answer due", type: "date" },
+        {
+          id: "install",
+          label: "Install",
+          type: "relation",
+          targetObject: "installs",
+        },
       ],
     },
   ],
@@ -197,6 +371,7 @@ const CONFIG: CrmConfig<CrmLead> = {
         office: "City of Austin",
         filed: day(-5),
         due: day(9),
+        install: "rec-2",
       },
     },
     {
@@ -207,6 +382,7 @@ const CONFIG: CrmConfig<CrmLead> = {
         status: "To file",
         office: "Travis County",
         due: day(14),
+        install: "rec-0",
       },
     },
     {
@@ -217,7 +393,84 @@ const CONFIG: CrmConfig<CrmLead> = {
         status: "To file",
         office: "Austin Energy",
         due: day(20),
+        install: "rec-1",
       },
+    },
+    {
+      object: "surveys",
+      person: "Tara Kim",
+      values: {
+        name: "LiDAR roof & breaker check",
+        status: "Scheduled",
+        roofType: "Shingle",
+        shadePct: 8,
+        date: day(1),
+        notes: "Confirm 200A main panel clearance for dual batteries.",
+      },
+    },
+    {
+      object: "surveys",
+      person: "Grant & Sofia Brooks",
+      values: {
+        name: "Pre-wire framing walkthrough",
+        status: "Scheduled",
+        roofType: "Metal",
+        shadePct: 3,
+        date: day(3),
+        notes: "Coordinate concealed attic conduit path with builder.",
+      },
+    },
+    {
+      object: "surveys",
+      person: "Elena Morales",
+      values: {
+        name: "Drone irradiance & shade scan",
+        status: "Complete",
+        roofType: "Tile",
+        shadePct: 6,
+        date: day(-2),
+        notes: "South-west plane unshaded; minor oak limb on east edge.",
+      },
+    },
+  ],
+  calendarResource: {
+    label: "Crew",
+    field: "crew",
+    objectId: "installs",
+    options: ["Crew A", "Crew B", "Survey Team"],
+  },
+  events: [
+    {
+      title: "LiDAR Site Survey — Tara Kim",
+      start: slotAt(1, 13, 30),
+      end: slotAt(1, 15, 0),
+      resource: "Survey Team",
+      status: "confirmed",
+      notes: "Dual-battery wall placement & 200A panel audit.",
+    },
+    {
+      title: "Pre-Wire Survey — Grant & Sofia Brooks",
+      start: slotAt(3, 10, 0),
+      end: slotAt(3, 11, 30),
+      resource: "Survey Team",
+      status: "confirmed",
+      notes: "Builder walkthrough on metal standing-seam roof.",
+    },
+    {
+      title: "Racking & Panel Prep — Brent Foster",
+      start: slotAt(2, 8, 30),
+      end: slotAt(2, 12, 0),
+      resource: "Crew A",
+      status: "tentative",
+      notes: "Pending electrical permit sign-off from Travis County.",
+    },
+    {
+      title: "Battery Wall Rough-In — Derek Alvarez",
+      start: slotAt(4, 9, 0),
+      end: slotAt(4, 13, 0),
+      resource: "Crew B",
+      status: "confirmed",
+      notes: "Zero-penetration flat TPO commercial roof staging.",
     },
   ],
   companies: {
@@ -265,6 +518,81 @@ const CONFIG: CrmConfig<CrmLead> = {
       },
     ],
   },
+  dealActions: [
+    {
+      id: "build-solar-proposal",
+      label: "Build Solar Proposal",
+      icon: "file-text",
+      run: (deal, state) => {
+        const proposalText = buildSolarProposalNote(deal, state);
+        return {
+          state: addNote(state, deal.id, proposalText),
+          sheet: { title: "Solar Proposal", content: proposalText },
+        };
+      },
+    },
+  ],
+  templates: [
+    {
+      name: "Survey Confirmation",
+      channel: "sms",
+      body: "Hi {name}, your Solvale site survey is confirmed. Our Survey Team will check roof measurements, shading, and your main panel. Reply here if you need to adjust the time.",
+    },
+    {
+      name: "Proposal Ready",
+      channel: "email",
+      body: "Hi {name}, your custom Solvale CAD proposal for {interest} ({value}) is ready to review, including the 30% federal ITC breakdown and battery options. Reply with any questions and we will walk through it together.",
+    },
+    {
+      name: "Permit Update",
+      channel: "email",
+      body: "Hi {name}, quick update on your solar project: our permitting team has submitted your plans and is tracking city and utility approvals. We will share the next milestone as soon as it clears.",
+    },
+    {
+      name: "PTO Switched On",
+      channel: "sms",
+      body: "Congrats {name}! Your utility granted Permission to Operate and your Solvale system is officially switched on. Check your monitoring app anytime or reply here if you need a hand.",
+    },
+  ],
+  savedViews: [
+    {
+      scope: "deals",
+      name: "High Bill > $300",
+      mode: "table",
+      filters: [{ field: "bill", op: "more", value: "300" }],
+      filterLogic: "and",
+      sort: { field: "bill", desc: true },
+      hidden: [],
+    },
+    {
+      scope: "deals",
+      name: "Commercial Leads",
+      mode: "table",
+      filters: [{ field: "property", op: "is", value: "Business" }],
+      filterLogic: "and",
+      sort: { field: "value", desc: true },
+      hidden: [],
+    },
+    {
+      scope: "permits",
+      name: "Pending Permits",
+      mode: "table",
+      filters: [],
+      filterLogic: "and",
+      filterGroups: [
+        {
+          id: "pending-permit-status",
+          logic: "or",
+          filters: [
+            { field: "status", op: "is", value: "To file" },
+            { field: "status", op: "is", value: "Filed" },
+          ],
+        },
+      ],
+      sort: { field: "due", desc: false },
+      hidden: [],
+    },
+  ],
   rules: [
     {
       when: { type: "created" },
@@ -291,6 +619,7 @@ const CONFIG: CrmConfig<CrmLead> = {
       steps: [
         {
           type: "message",
+          channel: "email",
           text: "Hi {name}, your solar proposal is ready. Reply here with any questions.",
         },
         { type: "wait", amount: 2, unit: "days" },
@@ -301,43 +630,107 @@ const CONFIG: CrmConfig<CrmLead> = {
         { type: "task", title: "Call {name} about the proposal", days: 0 },
       ],
     },
-  ],
-  toDeal: (lead) => ({
-    id: lead.id,
-    name: lead.fullName,
-    // Business leads carry their company in brackets, e.g. "(Apex Dental)"
-    company: lead.fullName.match(/\(([^)]+)\)$/)?.[1],
-    email: lead.email,
-    phone: lead.phone,
-    title: lead.recommendedSystem,
-    value: lead.dealValueUsd,
-    score: lead.score,
-    stage: lead.stage,
-    owner: lead.assignedRep,
-    source: lead.source,
-    age: lead.createdLabel,
-    slot: lead.bookedSlot,
-    live: lead.isUserSubmitted,
-    values: {
-      property: PROPERTY[lead.propertyType],
-      zip: lead.zipCode,
-      bill: lead.monthlyBillUsd,
-      savings: lead.annualSavingsUsd,
+    {
+      when: { type: "stage", stage: "contract-signed" },
+      steps: [
+        {
+          type: "createRecord",
+          object: "installs",
+          values: {
+            name: "{interest} — {name}",
+            status: "Design",
+            crew: "Crew A",
+          },
+        },
+        {
+          type: "createRecord",
+          object: "permits",
+          values: {
+            name: "Building permit — {name}",
+            status: "To file",
+            office: "City of Austin",
+            filed: day(0),
+            due: day(14),
+          },
+        },
+        {
+          type: "createRecord",
+          object: "permits",
+          values: {
+            name: "Utility PTO — {name}",
+            status: "To file",
+            office: "Austin Energy",
+            filed: day(0),
+            due: day(30),
+          },
+        },
+      ],
     },
-    messages: lead.messages.map((m) => ({
-      id: m.id,
-      role:
-        m.sender === "lead"
-          ? "in"
-          : m.sender === "ai"
-            ? m.author === "You"
-              ? "out"
-              : "auto"
-            : "system",
-      text: m.text,
-      time: m.timestamp,
-    })),
-  }),
+    {
+      when: { type: "dateDue", scope: "permits", dateField: "due", offsetDays: 1 },
+      if: { field: "status", op: "isNot", value: "Approved" },
+      steps: [
+        {
+          type: "task",
+          title: "Follow up overdue permit for {name}",
+          days: 0,
+        },
+      ],
+    },
+  ],
+  toDeal: (lead) => {
+    const extra = LEAD_DEFAULTS[lead.id];
+    return {
+      id: lead.id,
+      name: lead.fullName,
+      // Business leads carry their company in brackets, e.g. "(Apex Dental)"
+      company: lead.fullName.match(/\(([^)]+)\)$/)?.[1],
+      email: lead.email,
+      phone: lead.phone,
+      title: lead.recommendedSystem,
+      value: lead.dealValueUsd,
+      score: lead.score,
+      stage: lead.stage,
+      owner: lead.assignedRep,
+      source: lead.source,
+      age: lead.createdLabel,
+      slot: lead.bookedSlot,
+      live: lead.isUserSubmitted,
+      values: {
+        property: PROPERTY[lead.propertyType],
+        zip: lead.zipCode,
+        bill: lead.monthlyBillUsd,
+        savings: lead.annualSavingsUsd,
+        ...(extra
+          ? {
+              financing: extra.financing,
+              loanStatus: extra.loanStatus,
+              roof: extra.roof,
+              utility: extra.utility,
+              battery: extra.battery,
+              ...(extra.ptoDate ? { ptoDate: extra.ptoDate } : {}),
+            }
+          : {
+              financing: lead.propertyType === "commercial" ? "Cash" : "Solar Loan",
+              loanStatus: lead.propertyType === "commercial" ? "Not needed" : "Pending",
+              battery: /battery|storage/i.test(lead.recommendedSystem),
+            }),
+      },
+      messages: lead.messages.map((m) => ({
+        id: m.id,
+        role:
+          m.sender === "lead"
+            ? "in"
+            : m.sender === "ai"
+              ? m.author === "You"
+                ? "out"
+                : "auto"
+              : "system",
+        text: m.text,
+        time: m.timestamp,
+      })),
+    };
+  },
   sample: (n, id) => {
     const preset = CRM_SIMULATED_AD_LEADS[n % CRM_SIMULATED_AD_LEADS.length];
     const scoring = scoreSolarLead(preset.answers);

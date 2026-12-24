@@ -3,24 +3,48 @@ import type { CSSProperties } from "react";
 /** in = the customer, out = your team, auto = automatic reply, system = log line */
 export type MessageRole = "in" | "out" | "auto" | "system";
 
+export type MessageChannel = "sms" | "email" | "call" | "internal";
+
 export interface CrmDealMessage {
   id: string;
   role: MessageRole;
   text: string;
   time: string;
+  channel?: MessageChannel;
+  attachments?: string[];
+}
+
+export interface MessageTemplate {
+  id: string;
+  name: string;
+  channel: MessageChannel;
+  body: string;
 }
 
 export type FieldType =
-  "text" | "number" | "money" | "date" | "choice" | "yesno";
+  | "text"
+  | "number"
+  | "money"
+  | "percent"
+  | "date"
+  | "datetime"
+  | "choice"
+  | "multiselect"
+  | "yesno"
+  | "email"
+  | "phone"
+  | "url"
+  | "relation"
+  | "formula";
 
-/** Dates are stored as YYYY-MM-DD. */
-export type FieldValue = string | number | boolean | null | undefined;
+/** Dates are stored as YYYY-MM-DD, datetimes as YYYY-MM-DDTHH:mm (or ISO). */
+export type FieldValue = string | number | boolean | string[] | null | undefined;
 
 export interface FieldDef {
   id: string;
   label: string;
   type: FieldType;
-  /** For "choice" fields people can edit */
+  /** For "choice" and "multiselect" fields people can edit */
   options?: string[];
   /** For built-in choices, where the stored value is not the label */
   choices?: { value: string; label: string }[];
@@ -28,6 +52,12 @@ export interface FieldDef {
   suggest?: string[];
   /** Worked out from other records, so nobody can type in it */
   computed?: boolean;
+  /** For "relation" fields: target object id (or "deals") */
+  targetObject?: string;
+  /** For "relation" fields: whether multiple records can be linked */
+  multi?: boolean;
+  /** For "formula" fields: live evaluator */
+  formula?: (row: FieldValues, state: CrmState, deal?: CrmDeal) => FieldValue;
 }
 
 export type FieldValues = Record<string, FieldValue>;
@@ -56,6 +86,14 @@ export interface CrmDeal {
   /** Booked time, as text */
   slot?: string;
   live?: boolean;
+  /** Set when moved into a won or lost stage; cleared on reopen */
+  closedAt?: number;
+  /** Recorded when moved into a lost stage; cleared on win/reopen */
+  lostReason?: string;
+  /** Optional multi-company links */
+  companyIds?: string[];
+  /** Optional tags */
+  tags?: string[];
   /** Industry fields and any the visitor added, by field id */
   values: FieldValues;
   messages: CrmDealMessage[];
@@ -78,6 +116,8 @@ export interface ObjectRecord {
   object: string;
   /** The person it belongs to */
   dealId?: string;
+  /** Explicit relation links keyed by field id */
+  relations?: Record<string, string | string[]>;
   values: FieldValues;
 }
 
@@ -90,6 +130,7 @@ export interface CrmFile {
   type: string;
   size: number;
   at: number;
+  category?: "Before" | "After" | "Document" | "Contract" | "Other";
 }
 
 export interface Task {
@@ -100,13 +141,55 @@ export interface Task {
   dealId?: string;
 }
 
+export interface TrashItem {
+  id: string;
+  kind: "deal" | "record" | "task";
+  label: string;
+  deletedAt: number;
+  data: CrmDeal | ObjectRecord | Task;
+  /** Associated items moved with a soft-deleted deal or record */
+  related?: {
+    tasks?: Task[];
+    files?: CrmFile[];
+  };
+}
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  /** ISO date or datetime string */
+  start: string;
+  /** ISO date or datetime string */
+  end: string;
+  dealId?: string;
+  recordId?: string;
+  objectId?: string;
+  resource?: string;
+  status?: "confirmed" | "tentative" | "cancelled";
+  notes?: string;
+  /** True when derived live from a deal slot or object date field */
+  projected?: boolean;
+}
+
 export type FilterOp =
-  "is" | "isNot" | "contains" | "more" | "less" | "empty" | "filled";
+  | "is"
+  | "isNot"
+  | "contains"
+  | "more"
+  | "less"
+  | "empty"
+  | "filled";
 
 export interface Filter {
   field: string;
   op: FilterOp;
   value: string;
+}
+
+export interface FilterGroup {
+  id?: string;
+  logic: "and" | "or";
+  filters: Filter[];
 }
 
 export interface Sort {
@@ -117,6 +200,8 @@ export interface Sort {
 export interface ListSettings {
   mode: "board" | "table";
   filters: Filter[];
+  filterLogic?: "and" | "or";
+  filterGroups?: FilterGroup[];
   sort: Sort | null;
   /** Hidden rather than shown, so new fields appear on their own */
   hidden: string[];
@@ -130,13 +215,28 @@ export interface SavedView extends ListSettings {
 }
 
 export type RuleTrigger =
-  { type: "created" } | { type: "stage"; stage: string };
+  | { type: "created" }
+  | { type: "stage"; stage: string }
+  | { type: "fieldChanged"; field: string }
+  | { type: "objectCreated"; object: string }
+  | { type: "objectUpdated"; object: string; field?: string; value?: string }
+  | { type: "dateDue"; scope: string; dateField: string; offsetDays: number }
+  | { type: "webhook" };
 
 export type RuleAction =
   | { type: "task"; title: string; days: number }
-  | { type: "message"; text: string }
+  | { type: "message"; text: string; channel?: MessageChannel }
   | { type: "owner"; owner: string }
-  | { type: "stage"; stage: string };
+  | { type: "stage"; stage: string }
+  | { type: "setField"; field: string; value: string }
+  | { type: "createRecord"; object: string; values: FieldValues }
+  | {
+      type: "updateRecord";
+      object: string;
+      matchField?: string;
+      values: FieldValues;
+    }
+  | { type: "webhook"; url: string; event: string };
 
 export type WaitUnit = "minutes" | "hours" | "days";
 
@@ -153,6 +253,15 @@ export interface Rule {
   if?: Filter;
   steps: RuleStep[];
   runs: number;
+}
+
+export interface RuleRunLog {
+  id: string;
+  ruleId: string;
+  at: number;
+  targetName: string;
+  summary: string;
+  status: "ok" | "skipped" | "queued" | "error";
 }
 
 /** An automation that is paused for one person */
@@ -190,9 +299,103 @@ export interface Dashboard {
   widgets: Widget[];
 }
 
+export type CurrencyCode = "USD" | "PHP" | "EUR" | "GBP";
+export type WorkspaceMode = "sandbox" | "supabase" | "twenty" | "ghl";
+
+export interface WorkspaceSettings {
+  currency: CurrencyCode;
+  monthlyTarget: number;
+  mode: WorkspaceMode;
+}
+
+export interface WebhookEndpoint {
+  id: string;
+  name: string;
+  url: string;
+  events: string[];
+  enabled: boolean;
+}
+
+export interface ConnectionConfig {
+  supabase?: {
+    url?: string;
+    anonKey?: string;
+    enabled?: boolean;
+  };
+  twenty?: {
+    url?: string;
+    workspaceId?: string;
+    enabled?: boolean;
+  };
+  ghl?: {
+    locationId?: string;
+    pipelineId?: string;
+    stageIds?: Record<string, string>;
+    enabled?: boolean;
+  };
+  webhooks: WebhookEndpoint[];
+  emailSms?: {
+    provider?: "resend" | "twilio" | "ghl" | "sandbox";
+    fromEmail?: string;
+    fromPhone?: string;
+    enabled?: boolean;
+  };
+  stripePaymentUrl?: string;
+}
+
+export interface PendingWebhook {
+  logId: string;
+  url: string;
+  event: string;
+  payload: unknown;
+}
+
+export interface ActionSheetResult {
+  title?: string;
+  content: string;
+}
+
+export type ActionRunResult =
+  | CrmState
+  | { state: CrmState; sheet?: ActionSheetResult };
+
+export interface RecordActionDef {
+  id: string;
+  label: string;
+  objectId: string;
+  icon?: string;
+  run: (record: ObjectRecord, state: CrmState) => ActionRunResult;
+}
+
+export interface DealActionDef {
+  id: string;
+  label: string;
+  icon?: string;
+  run: (deal: CrmDeal, state: CrmState) => ActionRunResult;
+}
+
+export interface OverviewExtraDef {
+  id: string;
+  label: string;
+  value: (state: CrmState) => string;
+  detail?: (state: CrmState) => string;
+  tone?: "default" | "accent" | "positive" | "warning";
+  action?: {
+    label: string;
+    run: (state: CrmState) => { title: string; content: string };
+  };
+}
+
+export interface CalendarResourceConfig {
+  label: string;
+  field?: string;
+  objectId?: string;
+  options: string[];
+}
+
 /** Everything the CRM saves. */
 export interface CrmState {
-  version: 2;
+  version: 3;
   deals: CrmDeal[];
   /** What the form last sent for each lead, so edits and deletes are not undone */
   seen: Record<string, string>;
@@ -207,13 +410,33 @@ export interface CrmState {
   files: CrmFile[];
   /** Missing until the starter dashboard is made */
   dashboards?: Dashboard[];
+  /** Soft-deleted deals, records, and tasks */
+  trash: TrashItem[];
+  /** Saved calendar events */
+  events: CalendarEvent[];
+  /** Reusable SMS/email/call/internal templates */
+  templates: MessageTemplate[];
+  /** Execution logs for automations */
+  ruleLogs: RuleRunLog[];
+  /** Workspace preferences (currency, monthly target, backend mode) */
+  settings: WorkspaceSettings;
+  /** External connector configuration (non-secret metadata only) */
+  connections: ConnectionConfig;
+  /** Outbound webhooks queued by rule steps, flushed by useCrm */
+  pendingWebhooks?: PendingWebhook[];
+  /** Deduplication keys for executed dateDue rules */
+  dateRuleHistory?: Record<string, string>;
 }
+
+export type StageKind = "open" | "won" | "lost";
 
 export interface CrmStageConfig {
   id: string;
   label: string;
   /** Chance of closing, 0 to 1. Used for the weighted total. */
   odds: number;
+  /** Stage outcome used for close timestamps, lost reasons, and live revenue */
+  kind?: StageKind;
 }
 
 export interface CrmTheme {
@@ -254,7 +477,12 @@ export interface CrmConfig<L extends { id: string }> {
   fields: FieldDef[];
   objects: ObjectDef[];
   /** Sample records. `person` is matched to a sample lead by name. */
-  records: () => { object: string; person?: string; values: FieldValues }[];
+  records: () => {
+    object: string;
+    person?: string;
+    relations?: Record<string, string | string[]>;
+    values: FieldValues;
+  }[];
   /** Extra company fields for this industry, and sample companies. `people` are sample leads, by name. */
   companies: {
     fields: FieldDef[];
@@ -264,6 +492,16 @@ export interface CrmConfig<L extends { id: string }> {
   toDeal: (lead: L) => CrmDeal;
   /** Builds the nth sample lead, in the first stage */
   sample: (n: number, id: string) => L;
+  /** Optional v3 industry extension hooks */
+  basePath?: string;
+  currency?: CurrencyCode;
+  templates?: Omit<MessageTemplate, "id">[];
+  calendarResource?: CalendarResourceConfig;
+  savedViews?: Omit<SavedView, "id">[];
+  events?: Omit<CalendarEvent, "id">[];
+  recordActions?: RecordActionDef[];
+  dealActions?: DealActionDef[];
+  overviewExtras?: OverviewExtraDef[];
 }
 
 export interface CrmProps<L extends { id: string }> {
@@ -292,6 +530,41 @@ export function themeVars(t: CrmTheme): CSSProperties {
     "--c-p": `${t.pill}px`,
     "--c-head": t.headingFont,
   } as CSSProperties;
+}
+
+const CURRENCY_SYMBOL: Record<CurrencyCode, string> = {
+  USD: "$",
+  PHP: "₱",
+  EUR: "€",
+  GBP: "£",
+};
+
+const CURRENCY_LOCALE: Record<CurrencyCode, string> = {
+  USD: "en-US",
+  PHP: "en-PH",
+  EUR: "de-DE",
+  GBP: "en-GB",
+};
+
+export function formatMoney(n: number, currency: CurrencyCode = "USD"): string {
+  const safe = Number.isFinite(n) ? n : 0;
+  const sym = CURRENCY_SYMBOL[currency] ?? "$";
+  const locale = CURRENCY_LOCALE[currency] ?? "en-US";
+  const sign = safe < 0 ? "-" : "";
+  return `${sign}${sym}${Math.round(Math.abs(safe)).toLocaleString(locale)}`;
+}
+
+export function formatMoneyShort(
+  n: number,
+  currency: CurrencyCode = "USD",
+): string {
+  const safe = Number.isFinite(n) ? n : 0;
+  const abs = Math.abs(safe);
+  const sym = CURRENCY_SYMBOL[currency] ?? "$";
+  const sign = safe < 0 ? "-" : "";
+  if (abs >= 1_000_000) return `${sign}${sym}${(abs / 1_000_000).toFixed(1)}M`;
+  if (abs >= 10_000) return `${sign}${sym}${Math.round(abs / 1000)}k`;
+  return formatMoney(safe, currency);
 }
 
 export const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;

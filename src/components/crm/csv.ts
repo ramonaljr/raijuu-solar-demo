@@ -1,14 +1,23 @@
 import { choicesOf, formatValue, parseValue } from "./store";
-import type { FieldDef, FieldValue, FieldValues } from "./types";
+import type { CrmState, FieldDef, FieldValue, FieldValues } from "./types";
 
 /** The last column of an export. It lets an edited file update the same records. */
 export const RECORD_ID = "CRM record ID";
 
 /** Plain numbers and dates open correctly in a spreadsheet */
-export const cellText = (field: FieldDef, value: FieldValue) =>
-  field.type === "choice" || field.type === "yesno"
-    ? formatValue(field, value)
-    : String(value ?? "");
+export const cellText = (
+  field: FieldDef,
+  value: FieldValue,
+  state?: CrmState,
+) =>
+  field.type === "choice" ||
+  field.type === "yesno" ||
+  field.type === "multiselect" ||
+  field.type === "relation"
+    ? formatValue(field, value, state)
+    : Array.isArray(value)
+      ? value.join(", ")
+      : String(value ?? "");
 
 function cell(text: string) {
   // Spreadsheets run cells that start with these as formulas
@@ -107,9 +116,14 @@ function tidy(field: FieldDef, cells: string[], separator: string) {
   // The mark that cell() puts in front of a formula
   const texts = cells.map((t) => t.trim().replace(/^'(?=[=@+-])/, ""));
   const european = separator === ";";
-  if (european && (field.type === "money" || field.type === "number"))
+  if (
+    european &&
+    (field.type === "money" ||
+      field.type === "number" ||
+      field.type === "percent")
+  )
     return texts.map((t) => {
-      const n = t.replace(/[\p{Sc}\s]/gu, "");
+      const n = t.replace(/[\p{Sc}%\s]/gu, "");
       return /^-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?$/.test(n)
         ? n.replaceAll(".", "").replace(",", ".")
         : t;
@@ -157,6 +171,9 @@ export const changesIn = (
     Object.entries(values).filter(([id, value]) => {
       const field = fields.find((f) => f.id === id);
       const old = now(id);
+      if (Array.isArray(old) || Array.isArray(value)) {
+        return JSON.stringify(old ?? []) !== JSON.stringify(value ?? []);
+      }
       // Two people can share a name, and a file only has the name
       return field && choicesOf(field).length
         ? formatValue(field, old) !== formatValue(field, value)

@@ -1,9 +1,9 @@
-import { matches } from "./list";
+import { matchesFilters } from "./list";
 import { dealSource, objectSource, type ListSource } from "./sources";
 import { COMPANIES, choicesOf, formatValue, uid } from "./store";
 import {
-  usd,
-  usdShort,
+  formatMoney,
+  formatMoneyShort,
   type CrmState,
   type Dashboard,
   type FieldDef,
@@ -36,12 +36,14 @@ export function sourceOf(
 }
 
 export const isNumber = (f: FieldDef) =>
-  f.type === "money" || f.type === "number";
+  f.type === "money" || f.type === "number" || f.type === "percent";
 
 /** Fields that can split a chart. A line needs dates. */
 export const groupsFor = (source: AnySource, type: Widget["type"]) =>
   source.fields.filter((f, i) =>
-    type === "line" ? f.type === "date" : i > 0 && !isNumber(f),
+    type === "line"
+      ? f.type === "date" || f.type === "datetime"
+      : i > 0 && !isNumber(f),
   );
 
 export function describe(widget: Widget, source: AnySource) {
@@ -68,7 +70,8 @@ export function describe(widget: Widget, source: AnySource) {
               : `total ${field.label.toLowerCase()}`,
           );
   if (widget.type === "number" || !group) return what;
-  return `${what} by ${widget.type === "line" || group.type === "date" ? `month, ${group.label.toLowerCase()}` : group.label.toLowerCase()}`;
+  const isDate = group.type === "date" || group.type === "datetime";
+  return `${what} by ${widget.type === "line" || isDate ? `month, ${group.label.toLowerCase()}` : group.label.toLowerCase()}`;
 }
 
 /** What stops a chart from being drawn, in words */
@@ -91,7 +94,7 @@ export function rowsOf(widget: Widget, source: AnySource) {
     source.fields.some((x) => x.id === f.field),
   );
   return source.rows.filter((r) =>
-    filters.every((f) => matches(source.get(r, f.field), f)),
+    matchesFilters(r, (row, field) => source.get(row, field), filters),
   );
 }
 
@@ -101,15 +104,28 @@ export function measure(widget: Widget, source: AnySource, rows: unknown[]) {
   const found = rows
     .map((r) => source.get(r, field))
     .filter((v) => v !== undefined && v !== null && v !== "")
-    .map(Number);
+    .map(Number)
+    .filter((n) => Number.isFinite(n));
   const sum = found.reduce((n, v) => n + v, 0);
   return widget.measure === "sum" ? sum : found.length ? sum / found.length : 0;
 }
 
-export function formatter(widget: Widget, source: AnySource, short = false) {
+export function formatter(
+  widget: Widget,
+  source: AnySource,
+  short = false,
+  currency: CrmState["settings"]["currency"] = "USD",
+) {
   const field = source.fields.find((f) => f.id === widget.field);
-  if (widget.measure !== "count" && field?.type === "money")
-    return short ? usdShort : usd;
+  if (widget.measure !== "count" && field?.type === "money") {
+    return short
+      ? (n: number) => formatMoneyShort(n, currency)
+      : (n: number) => formatMoney(n, currency);
+  }
+  if (widget.measure !== "count" && field?.type === "percent") {
+    return (n: number) =>
+      `${n.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
+  }
   return (n: number) =>
     n.toLocaleString("en-US", {
       maximumFractionDigits: widget.measure === "avg" ? 1 : 0,
@@ -144,16 +160,29 @@ export function slicesOf(
   widget: Widget,
   source: AnySource,
   max: number,
+  state?: CrmState,
 ): Slice[] {
   const group = source.fields.find((f) => f.id === widget.group);
   if (!group) return [];
+  const isDate = group.type === "date" || group.type === "datetime";
   const parts = new Map<string, unknown[]>();
   for (const row of rowsOf(widget, source)) {
     const value = source.get(row, group.id);
+    if (group.type === "multiselect" && Array.isArray(value)) {
+      if (!value.length) {
+        parts.set(NONE, [...(parts.get(NONE) ?? []), row]);
+      } else {
+        for (const item of value) {
+          const k = String(item).trim();
+          parts.set(k, [...(parts.get(k) ?? []), row]);
+        }
+      }
+      continue;
+    }
     const key =
       group.type === "yesno"
         ? String(Boolean(value))
-        : group.type === "date"
+        : isDate
           ? String(value ?? "").slice(0, 7)
           : String(value ?? "").trim();
     parts.set(key, [...(parts.get(key) ?? []), row]);
@@ -164,7 +193,7 @@ export function slicesOf(
     value: measure(widget, source, rows),
   });
 
-  if (group.type === "date") {
+  if (isDate) {
     // A month without records is a zero, not a gap. Records without a date have no place here.
     const keys = [...parts.keys()].filter(Boolean).sort();
     if (!keys.length) return [];
@@ -180,8 +209,11 @@ export function slicesOf(
         ? key === "true"
           ? "Yes"
           : "No"
-        : formatValue(group, key);
-  const choices = group.type === "choice" ? choicesOf(group) : [];
+        : formatValue(group, key, state);
+  const choices =
+    group.type === "choice" || group.type === "multiselect"
+      ? choicesOf(group)
+      : [];
   const listed = choices.map((c) => c.value);
   const others = [...parts.keys()].filter((k) => !listed.includes(k));
   const all = [

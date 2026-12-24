@@ -8,12 +8,14 @@ import {
   Columns3,
   Download,
   Filter as FilterIcon,
+  GitMerge,
   Plus,
   Search,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
+import { DuplicatesModal } from "./duplicates-modal";
 import { FieldInput } from "./fields";
 import {
   RECORD_ID,
@@ -25,16 +27,27 @@ import {
   toCsv,
 } from "./csv";
 import { applyList, opLabel, opsFor } from "./list";
-import { choicesOf, formatValue, setFields, uid } from "./store";
+import {
+  bulkUpdateDeals,
+  bulkUpdateRecords,
+  choicesOf,
+  findDuplicates,
+  formatValue,
+  parseValue,
+  setFields,
+  uid,
+} from "./store";
 import { titleOf, type ListSource } from "./sources";
 import { Card, PillButton, inputClass } from "./ui";
 import {
   cap,
-  usdShort,
+  formatMoneyShort,
   type CrmState,
+  type CurrencyCode,
   type FieldDef,
   type Filter,
   type ListSettings,
+  type SavedView,
 } from "./types";
 
 const PAGE = 60;
@@ -43,11 +56,12 @@ const MAX_IMPORT = 1000;
 const START: ListSettings = {
   mode: "board",
   filters: [],
+  filterLogic: "and",
   sort: null,
   hidden: [],
 };
 
-/** The board and the table for any kind of record, with filters, sorting, saved views and CSV. */
+/** The board and the table for any kind of record, with filters, sorting, saved views, bulk edit, duplicates and CSV. */
 export function RecordList<T extends { id: string }>({
   source,
   state,
@@ -57,6 +71,9 @@ export function RecordList<T extends { id: string }>({
   add,
   card,
   startMode = "board",
+  savedViews,
+  currency,
+  onOpenRelation,
 }: {
   source: ListSource<T>;
   state: CrmState;
@@ -67,6 +84,10 @@ export function RecordList<T extends { id: string }>({
   add: (column?: string) => void;
   card: (row: T) => ReactNode;
   startMode?: ListSettings["mode"];
+  /** Optional pre-seeded views from config.savedViews */
+  savedViews?: Omit<SavedView, "id">[];
+  currency?: CurrencyCode;
+  onOpenRelation?: (targetObject: string | undefined, id: string) => void;
 }) {
   const [settings, setSettings] = useState<ListSettings>({
     ...START,
@@ -77,10 +98,15 @@ export function RecordList<T extends { id: string }>({
   const [tool, setTool] = useState<"filter" | "columns" | "save" | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [limit, setLimit] = useState(PAGE);
+  const [dupsOpen, setDupsOpen] = useState(false);
+  const [bulkFieldId, setBulkFieldId] = useState<string>("");
+  const [bulkVal, setBulkVal] = useState<string>("");
   const file = useRef<HTMLInputElement | null>(null);
 
+  const cur: CurrencyCode = currency ?? state.settings?.currency ?? "USD";
   const { fields, boardField } = source;
-  const { mode, filters, sort, hidden } = settings;
+  const { mode, filters, filterLogic = "and", filterGroups, sort, hidden } =
+    settings;
   const tune = (next: Partial<ListSettings>) =>
     setSettings((s) => ({ ...s, ...next }));
   const fieldOf = (id: string) => fields.find((f) => f.id === id);
@@ -90,9 +116,13 @@ export function RecordList<T extends { id: string }>({
       applyList(source.rows, source.get, {
         query,
         filters: filters.filter((f) => fieldOf(f.field)),
+        filterLogic,
+        filterGroups,
         sort,
         show: (row) =>
-          fields.map((f) => formatValue(f, source.get(row, f.id))).join(" "),
+          fields
+            .map((f) => formatValue(f, source.get(row, f.id), state, cur))
+            .join(" "),
         rank: (row, id) => {
           const field = fieldOf(id);
           const value = source.get(row, id);
@@ -101,22 +131,51 @@ export function RecordList<T extends { id: string }>({
         },
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [source.rows, fields, query, filters, sort],
+    [source.rows, fields, query, filters, filterLogic, filterGroups, sort, cur, state.deals, state.records],
   );
   const chosen = shown.filter((r) => picked.includes(r.id)).map((r) => r.id);
   const columns = fields.filter((f, i) => i === 0 || !hidden.includes(f.id));
-  const views = state.views.filter((v) => v.scope === source.scope);
+
+  // Combine user saved views with optional pre-seeded config.savedViews (avoid duplicates by name)
+  const userViews = state.views.filter((v) => v.scope === source.scope);
+  const userViewNames = new Set(userViews.map((v) => v.name.toLowerCase()));
+  const presetViews: (SavedView & { preset?: boolean })[] = (savedViews ?? [])
+    .filter(
+      (v) =>
+        v.scope === source.scope && !userViewNames.has(v.name.toLowerCase()),
+    )
+    .map((v, i) => ({ ...v, id: `preset-view-${i}`, preset: true }));
+  const views: (SavedView & { preset?: boolean })[] = [
+    ...presetViews,
+    ...userViews,
+  ];
+
+  const dupCount =
+    source.scope === "deals" ? findDuplicates(state).length : 0;
+
+  const editableFields = fields.filter(
+    (f) => !f.computed && f.type !== "formula",
+  );
+  const activeBulkField = editableFields.find((f) => f.id === bulkFieldId);
 
   function show(view: { id: string } & ListSettings) {
-    const { mode, filters, sort, hidden } = view;
-    setSettings({ mode, filters, sort, hidden });
+    setSettings({
+      mode: view.mode,
+      filters: view.filters,
+      filterLogic: view.filterLogic ?? "and",
+      filterGroups: view.filterGroups,
+      sort: view.sort,
+      hidden: view.hidden,
+    });
     setViewId(view.id);
     setTool(null);
   }
 
   function saveView(name: string) {
-    const old = views.find((v) => v.name.toLowerCase() === name.toLowerCase());
-    const view = {
+    const old = userViews.find(
+      (v) => v.name.toLowerCase() === name.toLowerCase(),
+    );
+    const view: SavedView = {
       id: old?.id ?? uid("view"),
       scope: source.scope,
       name,
@@ -137,9 +196,45 @@ export function RecordList<T extends { id: string }>({
     change(
       (s) => source.remove(s, ids),
       ids.length === 1
-        ? `Deleted 1 ${source.single}`
-        : `Deleted ${ids.length} ${source.plural}`,
+        ? `Moved 1 ${source.single} to Trash`
+        : `Moved ${ids.length} ${source.plural} to Trash`,
     );
+    setPicked([]);
+  }
+
+  function applyBulkEdit() {
+    if (!activeBulkField || !chosen.length) return;
+    let parsed: ReturnType<typeof parseValue>;
+    if (activeBulkField.type === "yesno") {
+      parsed = bulkVal === "true";
+    } else if (activeBulkField.type === "choice") {
+      parsed = bulkVal || undefined;
+    } else if (activeBulkField.type === "multiselect") {
+      const items = bulkVal
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean);
+      parsed = items.length ? items : undefined;
+    } else {
+      parsed = parseValue(activeBulkField, bulkVal);
+      if (parsed === undefined && bulkVal.trim()) {
+        notify(`Enter a valid ${activeBulkField.label.toLowerCase()}`);
+        return;
+      }
+    }
+    const targetIds = [...chosen];
+    const field = activeBulkField;
+    change(
+      (s) =>
+        source.scope === "deals"
+          ? bulkUpdateDeals(s, targetIds, field, parsed)
+          : bulkUpdateRecords(s, targetIds, source.scope, field, parsed),
+      `Updated ${field.label} on ${targetIds.length} ${
+        targetIds.length === 1 ? source.single : source.plural
+      }`,
+    );
+    setBulkVal("");
+    setBulkFieldId("");
     setPicked([]);
   }
 
@@ -182,11 +277,10 @@ export function RecordList<T extends { id: string }>({
     const batch = body.slice(0, MAX_IMPORT);
     const { lines, unread } = readRows(
       batch,
-      found.map((f) => (f?.computed ? null : f)),
+      found.map((f) => (f?.computed || f?.type === "formula" ? null : f)),
       separator,
     );
 
-    // Each record is used once, so a line someone copied becomes a new record
     const idOf = (line: number) => batch[line][idAt]?.trim() ?? "";
     const listed = new Set(batch.map((_, i) => idOf(i)));
     const byId = new Map(source.rows.map((r) => [r.id, r]));
@@ -200,7 +294,6 @@ export function RecordList<T extends { id: string }>({
       byId.delete(old.id);
       others.delete(old.id);
       const changes = changesIn(values, fields, (f) => source.get(old, f));
-      // Found by name, so only the spelling can differ. Keep the one you have.
       if (!known) delete changes[fields[0].id];
       return { id: old.id, values: changes };
     });
@@ -269,25 +362,27 @@ export function RecordList<T extends { id: string }>({
             <PillButton
               solid={viewId === v.id}
               aria-pressed={viewId === v.id}
-              className="!rounded-r-none !pr-2"
+              className={v.preset ? "" : "!rounded-r-none !pr-2"}
               onClick={() => show(v)}
             >
               {v.name}
             </PillButton>
-            <PillButton
-              solid={viewId === v.id}
-              aria-label={`Delete the view ${v.name}`}
-              className="!rounded-l-none !border-l-0 !px-2.5"
-              onClick={() => {
-                change(
-                  (s) => ({ ...s, views: s.views.filter((x) => x !== v) }),
-                  `Deleted the view "${v.name}"`,
-                );
-                if (viewId === v.id) setViewId(null);
-              }}
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </PillButton>
+            {!v.preset && (
+              <PillButton
+                solid={viewId === v.id}
+                aria-label={`Delete the view ${v.name}`}
+                className="!rounded-l-none !border-l-0 !px-2.5"
+                onClick={() => {
+                  change(
+                    (s) => ({ ...s, views: s.views.filter((x) => x.id !== v.id) }),
+                    `Deleted the view "${v.name}"`,
+                  );
+                  if (viewId === v.id) setViewId(null);
+                }}
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </PillButton>
+            )}
           </span>
         ))}
         <PillButton
@@ -386,7 +481,18 @@ export function RecordList<T extends { id: string }>({
             Columns
           </PillButton>
         )}
-        <div className="flex gap-2 sm:ml-auto">
+        <div className="flex flex-wrap gap-2 sm:ml-auto">
+          {source.scope === "deals" && (
+            <PillButton onClick={() => setDupsOpen(true)}>
+              <GitMerge className="h-4 w-4" aria-hidden="true" />
+              Find duplicates
+              {dupCount > 0 && (
+                <span className="rounded-full bg-[var(--c-a)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--c-a-ink)]">
+                  {dupCount}
+                </span>
+              )}
+            </PillButton>
+          )}
           <PillButton onClick={() => file.current?.click()}>
             <Upload className="h-4 w-4" aria-hidden="true" />
             Import
@@ -436,19 +542,48 @@ export function RecordList<T extends { id: string }>({
             </PillButton>
           </form>
           <p className="mt-2 text-[12px] text-[var(--c-muted)]">
-            Keeps the filters, sorting, columns and layout you see now.
+            Keeps the filters, AND/OR logic, sorting, columns and layout you see
+            now.
           </p>
         </Card>
       )}
 
       {tool === "filter" && (
         <Card className="mb-3">
+          {filters.length > 1 && (
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-[13px]">
+              <span className="text-[var(--c-muted)]">Match</span>
+              <div
+                role="group"
+                aria-label="Filter match logic"
+                className="flex rounded-[var(--c-p)] bg-[var(--c-bg)] p-0.5"
+              >
+                {(["and", "or"] as const).map((logic) => (
+                  <button
+                    key={logic}
+                    type="button"
+                    aria-pressed={filterLogic === logic}
+                    onClick={() => tune({ filterLogic: logic })}
+                    className={`min-h-7 rounded-[var(--c-p)] px-3 text-[12px] font-semibold uppercase ${
+                      filterLogic === logic
+                        ? "bg-[var(--c-dark)] text-[var(--c-dark-ink)]"
+                        : "text-[var(--c-muted)]"
+                    }`}
+                  >
+                    {logic === "and" ? "All (AND)" : "Any (OR)"}
+                  </button>
+                ))}
+              </div>
+              <span className="text-[var(--c-muted)]">of these conditions</span>
+            </div>
+          )}
           <ul className="space-y-2">
             {filters.map((f, i) => (
               <li key={i}>
                 <FilterRow
                   fields={fields}
                   filter={f}
+                  state={state}
                   onChange={(next) =>
                     tune({
                       filters: filters.map((x, n) => (n === i ? next : x)),
@@ -514,11 +649,13 @@ export function RecordList<T extends { id: string }>({
           add={add}
           card={card}
           narrowed={Boolean(query || filters.length)}
+          currency={cur}
+          state={state}
         />
       ) : (
         <Card>
           {chosen.length > 0 && (
-            <div className="mb-3 flex flex-wrap items-center gap-2 rounded-[calc(var(--c-r)*0.6)] bg-[var(--c-hi)] p-2 text-[var(--c-hi-ink)]">
+            <div className="mb-3 flex flex-wrap items-center gap-2 rounded-[calc(var(--c-r)*0.6)] bg-[var(--c-hi)] p-2.5 text-[var(--c-hi-ink)]">
               <p className="px-2 text-[13px] font-semibold">
                 {chosen.length} selected
               </p>
@@ -533,15 +670,20 @@ export function RecordList<T extends { id: string }>({
                     )?.label;
                     change(
                       (s) =>
-                        chosen.reduce(
-                          (n, id) => source.set(n, id, boardField, to),
-                          s,
-                        ),
+                        source.scope === "deals"
+                          ? bulkUpdateDeals(s, chosen, boardField, to)
+                          : bulkUpdateRecords(
+                              s,
+                              chosen,
+                              source.scope,
+                              boardField,
+                              to,
+                            ),
                       `Moved ${chosen.length} to ${label}`,
                     );
                     setPicked([]);
                   }}
-                  className={`${inputClass} !w-auto px-4`}
+                  className={`${inputClass} !w-auto px-3`}
                 >
                   <option value="">
                     Change {boardField.label.toLowerCase()}
@@ -553,11 +695,126 @@ export function RecordList<T extends { id: string }>({
                   ))}
                 </select>
               )}
-              <PillButton onClick={() => remove(chosen)}>
-                <Trash2 className="h-4 w-4" aria-hidden="true" />
-                Delete
-              </PillButton>
-              <PillButton onClick={() => setPicked([])}>Clear</PillButton>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <select
+                  aria-label="Bulk edit field"
+                  value={bulkFieldId}
+                  onChange={(e) => {
+                    setBulkFieldId(e.target.value);
+                    setBulkVal(e.target.value ? "" : "");
+                  }}
+                  className={`${inputClass} !w-auto px-3`}
+                >
+                  <option value="">Bulk edit field…</option>
+                  {editableFields.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label}
+                    </option>
+                  ))}
+                  {source.scope === "deals" && (
+                    <option value="tags">Tags (comma-separated)</option>
+                  )}
+                </select>
+
+                {bulkFieldId === "tags" && (
+                  <>
+                    <input
+                      type="text"
+                      value={bulkVal}
+                      onChange={(e) => setBulkVal(e.target.value)}
+                      placeholder="vip, warm"
+                      aria-label="Tags to set"
+                      className={`${inputClass} !w-40 px-3`}
+                    />
+                    <PillButton
+                      solid
+                      onClick={() => {
+                        const tags = bulkVal
+                          .split(",")
+                          .map((t) => t.trim())
+                          .filter(Boolean);
+                        change(
+                          (s) => ({
+                            ...s,
+                            deals: s.deals.map((d) =>
+                              chosen.includes(d.id)
+                                ? { ...d, tags: [...new Set([...(d.tags ?? []), ...tags])] }
+                                : d,
+                            ),
+                          }),
+                          `Tagged ${chosen.length} ${chosen.length === 1 ? source.single : source.plural}`,
+                        );
+                        setBulkVal("");
+                        setBulkFieldId("");
+                        setPicked([]);
+                      }}
+                    >
+                      Apply
+                    </PillButton>
+                  </>
+                )}
+
+                {activeBulkField && (
+                  <>
+                    {activeBulkField.type === "choice" ? (
+                      <select
+                        aria-label={`New ${activeBulkField.label}`}
+                        value={bulkVal}
+                        onChange={(e) => setBulkVal(e.target.value)}
+                        className={`${inputClass} !w-auto px-3`}
+                      >
+                        <option value="">Pick {activeBulkField.label}</option>
+                        {choicesOf(activeBulkField).map((c) => (
+                          <option key={c.value} value={c.value}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : activeBulkField.type === "yesno" ? (
+                      <select
+                        aria-label={`New ${activeBulkField.label}`}
+                        value={bulkVal || "true"}
+                        onChange={(e) => setBulkVal(e.target.value)}
+                        className={`${inputClass} !w-auto px-3`}
+                      >
+                        <option value="true">Yes</option>
+                        <option value="false">No</option>
+                      </select>
+                    ) : (
+                      <input
+                        type={
+                          activeBulkField.type === "date"
+                            ? "date"
+                            : activeBulkField.type === "datetime"
+                              ? "datetime-local"
+                              : "text"
+                        }
+                        value={bulkVal}
+                        onChange={(e) => setBulkVal(e.target.value)}
+                        placeholder={
+                          activeBulkField.type === "multiselect"
+                            ? "Comma-separated values"
+                            : `New ${activeBulkField.label}`
+                        }
+                        aria-label={`New ${activeBulkField.label}`}
+                        className={`${inputClass} !w-44 px-3`}
+                      />
+                    )}
+                    <PillButton solid onClick={applyBulkEdit}>
+                      Apply
+                    </PillButton>
+                  </>
+                )}
+              </div>
+
+              <div className="flex gap-2 sm:ml-auto">
+                <PillButton onClick={() => remove(chosen)}>
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  Delete
+                </PillButton>
+                <PillButton onClick={() => setPicked([])}>Clear</PillButton>
+              </div>
             </div>
           )}
           <div className="relative overflow-x-auto">
@@ -616,7 +873,7 @@ export function RecordList<T extends { id: string }>({
               </thead>
               <tbody className="divide-y divide-[var(--c-line)]">
                 {shown.slice(0, limit).map((row) => {
-                  const title = titleOf(source, row);
+                  const title = titleOf(source, row, state);
                   return (
                     <tr key={row.id}>
                       <td>
@@ -655,6 +912,9 @@ export function RecordList<T extends { id: string }>({
                               field={f}
                               label={`${f.label} for ${title}`}
                               value={source.get(row, f.id)}
+                              state={state}
+                              currency={cur}
+                              onOpenRelation={onOpenRelation}
                               onSave={(v) => {
                                 const why = source.refuse?.(row.id, f, v);
                                 if (why) {
@@ -693,6 +953,15 @@ export function RecordList<T extends { id: string }>({
           </PillButton>
         </div>
       )}
+
+      {source.scope === "deals" && (
+        <DuplicatesModal
+          open={dupsOpen}
+          close={() => setDupsOpen(false)}
+          state={state}
+          change={change}
+        />
+      )}
     </div>
   );
 }
@@ -700,10 +969,18 @@ export function RecordList<T extends { id: string }>({
 const WIDTH: Record<FieldDef["type"], string> = {
   text: "min-w-[190px]",
   number: "min-w-[90px]",
-  money: "min-w-[110px]",
+  money: "min-w-[120px]",
+  percent: "min-w-[95px]",
   date: "min-w-[150px]",
+  datetime: "min-w-[205px]",
   choice: "min-w-[180px]",
+  multiselect: "min-w-[220px]",
   yesno: "min-w-[90px]",
+  email: "min-w-[210px]",
+  phone: "min-w-[165px]",
+  url: "min-w-[200px]",
+  relation: "min-w-[190px]",
+  formula: "min-w-[120px]",
 };
 
 export const firstFilter = (field: FieldDef): Filter => ({
@@ -718,14 +995,35 @@ export function FilterRow({
   filter,
   onChange,
   onRemove,
+  state,
 }: {
   fields: FieldDef[];
   filter: Filter;
   onChange: (filter: Filter) => void;
   onRemove: () => void;
+  state?: CrmState;
 }) {
   const field = fields.find((f) => f.id === filter.field) ?? fields[0];
   const select = `${inputClass} px-3 sm:!w-auto`;
+
+  const relationChoices =
+    field.type === "relation" && state
+      ? field.targetObject === "deals"
+        ? state.deals.map((d) => ({ value: d.id, label: d.name }))
+        : state.records
+            .filter(
+              (r) => !field.targetObject || r.object === field.targetObject,
+            )
+            .map((r) => {
+              const obj = state.objects.find((o) => o.id === r.object);
+              const firstId = obj?.fields[0]?.id ?? "name";
+              return {
+                value: r.id,
+                label: String(r.values[firstId] ?? r.values.name ?? r.id),
+              };
+            })
+      : [];
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       <select
@@ -759,7 +1057,9 @@ export function FilterRow({
       </select>
       {filter.op !== "empty" && filter.op !== "filled" && (
         <div className="min-w-0 flex-1 sm:max-w-[240px]">
-          {field.type === "yesno" || field.type === "choice" ? (
+          {field.type === "yesno" ||
+          field.type === "choice" ||
+          (field.type === "multiselect" && choicesOf(field).length > 0) ? (
             <select
               aria-label="Value"
               value={filter.value}
@@ -782,15 +1082,33 @@ export function FilterRow({
                 </>
               )}
             </select>
+          ) : field.type === "relation" && relationChoices.length > 0 ? (
+            <select
+              aria-label="Value"
+              value={filter.value}
+              onChange={(e) => onChange({ ...filter, value: e.target.value })}
+              className={`${inputClass} px-3`}
+            >
+              <option value="">Pick a linked record</option>
+              {relationChoices.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
           ) : (
             <input
               aria-label="Value"
               type={
                 field.type === "date"
                   ? "date"
-                  : field.type === "text"
-                    ? "text"
-                    : "number"
+                  : field.type === "datetime"
+                    ? "datetime-local"
+                    : field.type === "number" ||
+                        field.type === "money" ||
+                        field.type === "percent"
+                      ? "number"
+                      : "text"
               }
               step="any"
               value={filter.value}
@@ -823,6 +1141,8 @@ function Board<T extends { id: string }>({
   add,
   card,
   narrowed,
+  currency,
+  state,
 }: {
   source: ListSource<T>;
   boardField: FieldDef;
@@ -833,6 +1153,8 @@ function Board<T extends { id: string }>({
   add: (column?: string) => void;
   card: (row: T) => ReactNode;
   narrowed: boolean;
+  currency: CurrencyCode;
+  state: CrmState;
 }) {
   const reduced = useReducedMotion();
   const [over, setOver] = useState<string | null>(null);
@@ -854,8 +1176,7 @@ function Board<T extends { id: string }>({
     const next = choices[choices.findIndex((c) => c.value === at(row)) + by];
     if (!next) return;
     move(row.id, next.value);
-    setStatus(`${titleOf(source, row)} moved to ${next.label}`);
-    // The card is redrawn in its new column, so give it focus again
+    setStatus(`${titleOf(source, row, state)} moved to ${next.label}`);
     requestAnimationFrame(() =>
       requestAnimationFrame(() =>
         document.getElementById(`card-${row.id}`)?.focus(),
@@ -904,11 +1225,12 @@ function Board<T extends { id: string }>({
                 </span>
                 {money && (
                   <span className="shrink-0 tabular-nums">
-                    {usdShort(
+                    {formatMoneyShort(
                       list.reduce(
                         (n, r) => n + Number(source.get(r, money.id) ?? 0),
                         0,
                       ),
+                      currency,
                     )}
                   </span>
                 )}
@@ -980,20 +1302,28 @@ function Board<T extends { id: string }>({
 export function RecordCard<T extends { id: string }>({
   source,
   row,
+  state,
+  currency,
 }: {
   source: ListSource<T>;
   row: T;
+  state?: CrmState;
+  currency?: CurrencyCode;
 }) {
+  const cur = currency ?? state?.settings?.currency ?? "USD";
   const lines = source.fields
     .slice(1)
     .filter((f) => f.id !== source.boardField?.id)
-    .map((f) => ({ f, text: formatValue(f, source.get(row, f.id)) }))
+    .map((f) => ({
+      f,
+      text: formatValue(f, source.get(row, f.id), state, cur),
+    }))
     .filter((l) => l.text)
     .slice(0, 4);
   return (
     <>
       <p className="text-[14px] font-semibold leading-snug">
-        {titleOf(source, row)}
+        {titleOf(source, row, state)}
       </p>
       <dl className="mt-2 space-y-1 text-[12px]">
         {lines.map(({ f, text }) => (

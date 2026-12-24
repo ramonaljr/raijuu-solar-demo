@@ -10,19 +10,28 @@ import {
   ChartColumn,
   ClipboardList,
   FileText,
-  LayoutGrid,
   Kanban,
   Layers,
+  LayoutGrid,
   ListTodo,
+  LogOut,
   MessageSquare,
   Plug,
   Plus,
   Search,
   Settings as SettingsIcon,
+  Shield,
   Tag,
   Users,
   Zap,
 } from "lucide-react";
+import {
+  fetchAuthStatus,
+  logoutCrm,
+  type CrmAuthStatusResponse,
+} from "./adapters/auth";
+import type { CrmBackendMode, CrmCapabilities } from "./adapters/types";
+import { AuthGate } from "./auth-gate";
 import { CommandMenu, type Command } from "./command-menu";
 import { Dashboards } from "./dashboards";
 import { DealPanel, NewPanel, RecordPanel } from "./panels";
@@ -37,6 +46,7 @@ import {
   formatValue,
   moveDeal,
   newDeal,
+  updateSettings,
 } from "./store";
 import { Tasks } from "./tasks-view";
 import { PillButton, needsReply } from "./ui";
@@ -66,6 +76,26 @@ const FRAME =
 
 type NavItem = { id: CrmView; label: string; icon: typeof Users };
 
+type ExtendedViewProps = ViewProps & {
+  mode?: CrmBackendMode;
+  capabilities?: CrmCapabilities;
+  clearSampleData?: () => boolean;
+  exportBackupJson?: () => string;
+  importBackupJson?: (json: string) => { ok: boolean; error?: string };
+};
+
+const DEFAULT_AUTH_STATUS: CrmAuthStatusResponse = {
+  authRequired: false,
+  user: null,
+  providers: { supabaseAuth: false, credentials: false },
+};
+
+const MODE_BADGE: Record<CrmBackendMode, string> = {
+  sandbox: "Sandbox · Sample data",
+  supabase: "Supabase · Live",
+  twenty: "Twenty · Live",
+};
+
 const BEFORE: NavItem[] = [
   { id: "overview", label: "Overview", icon: LayoutGrid },
   { id: "dashboards", label: "Dashboards", icon: ChartColumn },
@@ -85,7 +115,7 @@ const OBJECT_ICONS = [FileText, Layers, Boxes, Archive, Tag];
 
 const SCREENS: Record<
   Exclude<CrmView, `object:${string}`>,
-  (props: ViewProps) => React.ReactNode
+  (props: ExtendedViewProps) => React.ReactNode
 > = {
   overview: Overview,
   dashboards: Dashboards,
@@ -121,6 +151,7 @@ export function CrmShell<L extends { id: string }>({
   const [panel, setPanel] = useState<Panel | null>(null);
   const [searching, setSearching] = useState(false);
   const [notice, setNotice] = useState<{ text: string; undo?: boolean }>();
+  const [auth, setAuth] = useState<CrmAuthStatusResponse>(DEFAULT_AUTH_STATUS);
   const dialog = useRef<HTMLDialogElement | null>(null);
   const samples = useRef(0);
   const timers = useRef<number[]>([]);
@@ -139,8 +170,53 @@ export function CrmShell<L extends { id: string }>({
           ? `A waiting automation carried on for ${names[0]}`
           : `Waiting automations carried on for ${names.length} ${config.people}`,
       ),
+    (count) =>
+      notify(
+        count === 1
+          ? "1 new live lead arrived"
+          : `${count} new live leads arrived`,
+      ),
   );
   const { state } = crm;
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchAuthStatus(config.basePath)
+      .then((status) => {
+        if (!cancelled) setAuth(status);
+      })
+      .catch(() => {
+        // Default remains { authRequired: false, user: null }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [config.basePath]);
+
+  const userRole: "admin" | "staff" =
+    auth.authRequired && auth.user ? auth.user.role : "admin";
+  const isAdmin = userRole !== "staff";
+
+  useEffect(() => {
+    if (!isAdmin && view === "connections") {
+      setView("overview");
+    }
+  }, [isAdmin, view]);
+
+  async function refreshAuthAndState() {
+    const status = await fetchAuthStatus(config.basePath);
+    setAuth(status);
+    crm.reload();
+  }
+
+  async function handleSignOut() {
+    await logoutCrm(config.basePath);
+    const status = await fetchAuthStatus(config.basePath);
+    setAuth({ ...status, user: null });
+    setPanel(null);
+    setView("overview");
+    notify("Signed out");
+  }
 
   const undo = () => {
     if (crm.undo()) notify("Undone");
@@ -190,6 +266,21 @@ export function CrmShell<L extends { id: string }>({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  if (auth.authRequired && !auth.user) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <div data-crm style={themeVars(config.theme)} className={FRAME}>
+          <AuthGate
+            brand={config.brand}
+            basePath={config.basePath}
+            providers={auth.providers}
+            onAuthenticated={() => void refreshAuthAndState()}
+          />
+        </div>
+      </MotionConfig>
+    );
+  }
+
   if (!state)
     return (
       <div
@@ -201,8 +292,10 @@ export function CrmShell<L extends { id: string }>({
     );
 
   const { deals } = state;
+  const cur = state.settings?.currency ?? config.currency ?? "USD";
   const selected = deals.find((d) => d.id === selectedId) ?? deals[0] ?? null;
   const waiting = deals.filter(needsReply).length;
+  const trashCount = state.trash?.length ?? 0;
   const objects = state.objects
     .filter((o) => o.id !== COMPANIES)
     .map((o, i): NavItem => ({
@@ -210,10 +303,13 @@ export function CrmShell<L extends { id: string }>({
       label: o.label,
       icon: OBJECT_ICONS[i % OBJECT_ICONS.length],
     }));
+  const afterNav = isAdmin
+    ? AFTER
+    : AFTER.filter((v) => v.id !== "connections");
   const nav = [
     ...BEFORE,
     ...objects,
-    ...AFTER.flatMap((v) =>
+    ...afterNav.flatMap((v) =>
       v.id === "contacts"
         ? [
             v,
@@ -252,7 +348,6 @@ export function CrmShell<L extends { id: string }>({
     if (!second) return;
     timers.current.push(
       window.setTimeout(() => {
-        // Leave it alone if someone already moved or deleted the card
         const moved = crm.change(
           (s) =>
             s.deals.find((d) => d.id === deal.id)?.stage === first.id
@@ -266,7 +361,7 @@ export function CrmShell<L extends { id: string }>({
     );
   }
 
-  const shared: ViewProps = {
+  const shared: ExtendedViewProps = {
     config,
     state,
     deals,
@@ -286,8 +381,18 @@ export function CrmShell<L extends { id: string }>({
         setNotice({ text: "Sample data is back", undo: true });
       });
     },
+    mode: crm.mode,
+    capabilities: crm.capabilities,
+    userRole,
+    clearSampleData: crm.clearSampleData,
+    exportBackupJson: crm.exportBackupJson,
+    importBackupJson: crm.importBackupJson,
   };
   const close = () => setPanel(null);
+  const onOpenRelation = (targetObject: string | undefined, id: string) => {
+    if (targetObject === "deals") openDeal(id);
+    else shared.openRecord(id);
+  };
 
   function newPanel(scope: string, values: FieldValues) {
     if (!state) return null;
@@ -299,10 +404,13 @@ export function CrmShell<L extends { id: string }>({
       <NewPanel
         key={scope}
         single={source.single}
-        // A form sets the source and the time. By hand, they are rarely known yet.
+        state={state}
+        currency={cur}
+        onOpenRelation={onOpenRelation}
         fields={source.fields.filter(
           (f) =>
             !f.computed &&
+            f.type !== "formula" &&
             (target || !["slot", "source", "score"].includes(f.id)),
         )}
         start={
@@ -321,7 +429,7 @@ export function CrmShell<L extends { id: string }>({
             notify(`You already have ${same.values.name}`);
             setPanel({ type: "record", id: same.id });
           } else if (target) {
-            const made = newRecord(target.id, all);
+            const made = newRecord(target.id, all, source.fields);
             change((s) => addRecord(s, made), `Added ${source.single}`);
             setPanel({ type: "record", id: made.id });
           } else {
@@ -364,17 +472,16 @@ export function CrmShell<L extends { id: string }>({
       const source = objectSource(state, config, o);
       return source.rows.map((r) => ({
         id: r.id,
-        label: titleOf(source, r),
+        label: titleOf(source, r, state),
         kind: o.single,
         text: source.fields
-          .map((f) => formatValue(f, source.get(r, f.id)))
+          .map((f) => formatValue(f, source.get(r, f.id), state, cur))
           .join(" "),
         run: () => shared.openRecord(r.id),
       }));
     }),
   ];
 
-  // A deleted record type leaves no screen to show
   const known = object || !view.startsWith("object:");
   const Screen = SCREENS[(known ? view : "overview") as keyof typeof SCREENS];
   const hour = new Date().getHours();
@@ -448,9 +555,55 @@ export function CrmShell<L extends { id: string }>({
             ))}
           </nav>
           <div className="flex shrink-0 items-center gap-2">
-            <span className="rounded-[var(--c-p)] bg-[var(--c-card)] px-3 py-1.5 text-[12px] font-medium lg:hidden xl:inline">
-              Sample data
+            <span className="inline-flex items-center gap-1.5 rounded-[var(--c-p)] bg-[var(--c-card)] px-3 py-1.5 text-[12px] font-medium lg:hidden xl:inline-flex">
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 rounded-full ${
+                  crm.mode === "sandbox" ? "bg-[var(--c-muted)]" : "bg-emerald-500"
+                }`}
+              />
+              {MODE_BADGE[crm.mode]}
             </span>
+            <button
+              type="button"
+              aria-label={`Switch currency (currently ${cur})`}
+              title="Switch currency between USD and PHP"
+              onClick={() => {
+                const next = cur === "PHP" ? "USD" : "PHP";
+                change(
+                  (s) => updateSettings(s, { currency: next }),
+                  `Currency set to ${next}`,
+                );
+              }}
+              className="inline-flex min-h-9 items-center gap-1 rounded-[var(--c-p)] border border-[var(--c-line)] bg-[var(--c-card)] px-2.5 text-[12px] font-semibold tabular-nums transition-colors hover:border-[var(--c-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--c-ink)]"
+            >
+              {cur === "PHP"
+                ? "₱ PHP"
+                : cur === "EUR"
+                  ? "€ EUR"
+                  : cur === "GBP"
+                    ? "£ GBP"
+                    : "$ USD"}
+            </button>
+            {auth.authRequired && auth.user && (
+              <>
+                <span
+                  title={auth.user.email}
+                  className="inline-flex items-center gap-1 rounded-[var(--c-p)] bg-[var(--c-dark)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--c-dark-ink)]"
+                >
+                  <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+                  {auth.user.role === "admin" ? "Admin" : "Staff"}
+                </span>
+                <PillButton
+                  aria-label="Sign out"
+                  onClick={() => void handleSignOut()}
+                  className="!min-h-9 !px-3 !text-[12px]"
+                >
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="max-sm:hidden">Sign out</span>
+                </PillButton>
+              </>
+            )}
             <PillButton
               aria-label="Search the CRM"
               aria-keyshortcuts="Meta+K Control+K"
@@ -474,7 +627,9 @@ export function CrmShell<L extends { id: string }>({
           >
             {nav.map((v) => (
               <option key={v.id} value={v.id}>
-                {v.label}
+                {v.id === "settings" && trashCount > 0
+                  ? `${v.label} (${trashCount} in Trash)`
+                  : v.label}
               </option>
             ))}
           </select>
@@ -492,7 +647,12 @@ export function CrmShell<L extends { id: string }>({
               {nav.map((v) => (
                 <RailButton
                   key={v.id}
-                  label={v.label}
+                  label={
+                    v.id === "settings" && trashCount > 0
+                      ? `${v.label} (${trashCount} in Trash)`
+                      : v.label
+                  }
+                  badge={v.id === "settings" ? trashCount : undefined}
                   active={view === v.id}
                   onClick={() => setView(v.id)}
                 >
@@ -571,7 +731,6 @@ export function CrmShell<L extends { id: string }>({
           }}
           className="crm-panel fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-full max-w-[460px] overflow-y-auto overscroll-contain bg-[var(--c-card)] p-0 text-[var(--c-ink)] backdrop:bg-black/45"
         >
-          {/* An open panel covers the page, so it shows the notices itself */}
           {panel && noticeBar}
           {panel?.type === "deal" && selected && (
             <DealPanel
@@ -601,11 +760,13 @@ export function CrmShell<L extends { id: string }>({
 function RailButton({
   label,
   active,
+  badge,
   onClick,
   children,
 }: {
   label: string;
   active?: boolean;
+  badge?: number;
   onClick: () => void;
   children: React.ReactNode;
 }) {
@@ -616,9 +777,17 @@ function RailButton({
       aria-label={label}
       aria-current={active ? "page" : undefined}
       onClick={onClick}
-      className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-current ${active ? "bg-[var(--c-a)] text-[var(--c-a-ink)]" : "hover:bg-white/15"}`}
+      className={`relative flex h-10 w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-current ${active ? "bg-[var(--c-a)] text-[var(--c-a-ink)]" : "hover:bg-white/15"}`}
     >
       {children}
+      {badge && badge > 0 ? (
+        <span
+          aria-hidden="true"
+          className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--c-a)] px-1 text-[10px] font-bold text-[var(--c-a-ink)]"
+        >
+          {badge > 9 ? "9+" : badge}
+        </span>
+      ) : null}
     </button>
   );
 }

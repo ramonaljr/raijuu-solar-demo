@@ -512,6 +512,7 @@ function WidgetForm({
                   key={i}
                   fields={source.fields}
                   filter={f}
+                  state={state}
                   onChange={(next) =>
                     setDraft({
                       ...draft,
@@ -600,7 +601,8 @@ function Chart({
   const wrong = problem(widget, source);
   if (!source || wrong)
     return <Empty>{wrong} Edit or delete this chart.</Empty>;
-  const format = formatter(widget, source);
+  const cur = state.settings?.currency ?? "USD";
+  const format = formatter(widget, source, false, cur);
 
   if (widget.type === "number") {
     const rows = rowsOf(widget, source);
@@ -637,7 +639,7 @@ function Chart({
               className="flex min-h-11 w-full items-center justify-between gap-3 py-1.5 text-left text-[14px] focus-visible:outline-2 focus-visible:outline-[var(--c-ink)]"
             >
               <span className="min-w-0 truncate font-medium">
-                {titleOf(source, r)}
+                {titleOf(source, r, state)}
               </span>
               {number && (
                 <span className="shrink-0 font-semibold tabular-nums">
@@ -651,7 +653,12 @@ function Chart({
     );
   }
 
-  const slices = slicesOf(widget, source, widget.type === "donut" ? 5 : 8);
+  const slices = slicesOf(
+    widget,
+    source,
+    widget.type === "donut" ? 5 : 8,
+    state,
+  );
   if (!slices.some((s) => s.value)) return <Empty>Nothing to show yet.</Empty>;
   if (widget.type === "bar") return <Bars slices={slices} format={format} />;
   if (widget.type === "donut")
@@ -667,6 +674,7 @@ function Chart({
                 widget,
                 source,
                 true,
+                cur,
               )(slices.reduce((n, s) => n + s.value, 0))
         }
       />
@@ -675,7 +683,7 @@ function Chart({
     <Line
       slices={slices}
       format={format}
-      short={formatter(widget, source, true)}
+      short={formatter(widget, source, true, cur)}
       wide={widget.wide}
     />
   );

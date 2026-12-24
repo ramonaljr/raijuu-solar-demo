@@ -9,6 +9,7 @@ import {
   type SubmissionSnapshot,
 } from "@/components/funnel/funnel-flow";
 import { CrmDashboard } from "@/components/funnel/crm-dashboard";
+import { ingestLiveLead } from "@/components/crm/adapters";
 import { CRM_INITIAL_LEADS, type CrmLead } from "@/lib/solvale-data";
 
 type WorkspaceView = "funnel" | "crm";
@@ -101,6 +102,27 @@ export function FunnelWorkspace() {
     setSelectedLeadId(id);
     setUserLeadId(id);
     setUnreadCrmCount((c) => c + 1);
+    const company = newLead.fullName.match(/\(([^)]+)\)$/)?.[1];
+    void ingestLiveLead(
+      {
+        id: newLead.id,
+        name: newLead.fullName,
+        ...(company ? { company } : {}),
+        email: newLead.email,
+        phone: newLead.phone,
+        title: newLead.recommendedSystem,
+        value: newLead.dealValueUsd,
+        score: newLead.score,
+        stage: newLead.stage,
+        owner: newLead.assignedRep,
+        source: newLead.source,
+        age: newLead.createdLabel,
+        tags: newLead.tags,
+        ...(newLead.bookedSlot ? { slot: newLead.bookedSlot } : {}),
+        live: true,
+      },
+      "/solar-demo",
+    );
   }
 
   function handleSlotBooked(slotLabel: string) {
