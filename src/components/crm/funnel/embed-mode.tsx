@@ -41,6 +41,7 @@ export function EmbedModeBridge() {
   return (
     <style>{`
       [data-funnel-chrome],
+      [data-demo-chatbot],
       nav[aria-label="Demo variant switcher"],
       [aria-label="Demo variant switcher"] { display: none !important; }
       [data-funnel-embed-shell] {

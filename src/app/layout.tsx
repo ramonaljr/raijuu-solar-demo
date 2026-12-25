@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Onest } from "next/font/google";
 import { DemoSwitcher } from "@/components/demo-switcher";
+import { SiteChatbot } from "@/components/site-chatbot";
 import { PageMotion } from "@/components/page-motion";
 import { BRAND } from "@/lib/solvale-data";
 import "./globals.css";
@@ -32,6 +33,7 @@ export default function RootLayout({
         {children}
         <PageMotion />
         <DemoSwitcher />
+        <SiteChatbot />
       </body>
     </html>
   );
