@@ -696,6 +696,7 @@ const CONFIG: CrmConfig<CrmLead> = {
       age: lead.createdLabel,
       slot: lead.bookedSlot,
       live: lead.isUserSubmitted,
+      ...(lead.tags?.length ? { tags: lead.tags } : {}),
       values: {
         property: PROPERTY[lead.propertyType],
         zip: lead.zipCode,

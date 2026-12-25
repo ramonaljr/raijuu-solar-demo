@@ -19,6 +19,7 @@ export {
   generateUpcomingSlots,
   isIntervalBusy,
   readBusyEvents,
+  subscribeBusyEvents,
   type GenerateSlotsOptions,
   type SlotDayGroup,
   type SlotOption,

@@ -146,6 +146,32 @@ export function readBusyEvents(storageKey: string): CalendarEvent[] {
 }
 
 /**
+ * Subscribes to same-tab (`raijuu:crm-saved`), cross-tab (`storage`), and window
+ * `focus` updates so newly booked CRM events disable conflicting slots immediately.
+ */
+export function subscribeBusyEvents(
+  storageKey: string,
+  onChange: () => void,
+): () => void {
+  if (typeof window === "undefined") return () => {};
+  const onStorage = (evt: StorageEvent) => {
+    if (!evt.key || evt.key === storageKey) onChange();
+  };
+  const onLocalSave = (evt: Event) => {
+    const detail = (evt as CustomEvent<{ key?: string }>).detail;
+    if (!detail?.key || detail.key === storageKey) onChange();
+  };
+  window.addEventListener("storage", onStorage);
+  window.addEventListener("focus", onChange);
+  window.addEventListener("raijuu:crm-saved", onLocalSave);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener("focus", onChange);
+    window.removeEventListener("raijuu:crm-saved", onLocalSave);
+  };
+}
+
+/**
  * Fetches active calendar events from `GET /api/crm` when a live backend
  * (Supabase or Twenty) is connected. Silently returns `[]` in sandbox/offline mode.
  */

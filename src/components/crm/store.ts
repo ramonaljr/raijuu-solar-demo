@@ -2415,6 +2415,7 @@ function act(
 const snapshot = (d: CrmDeal) =>
   JSON.stringify({
     ...Object.fromEntries(OWN_KEYS.map((k) => [k, d[k] ?? null])),
+    tags: d.tags ?? null,
     values: d.values,
     messages: d.messages.map((m) => [m.role, m.text]),
   });
@@ -2556,6 +2557,9 @@ export function ingest<L extends { id: string } = { id: string }>(
     next = patchDeal(next, deal.id, (d) => ({
       ...d,
       ...Object.fromEntries(changed.map((k) => [k, deal[k]])),
+      ...(deal.tags && deal.tags.length > 0
+        ? { tags: Array.from(new Set([...(d.tags ?? []), ...deal.tags])) }
+        : {}),
       values: { ...d.values, ...values },
       messages: [
         ...d.messages,
@@ -2790,6 +2794,9 @@ export const browserStorage = (key: string): CrmStorage => ({
     try {
       window.localStorage.setItem(key, JSON.stringify(state));
       unsaved.delete(key);
+      window.dispatchEvent(
+        new CustomEvent("raijuu:crm-saved", { detail: { key } }),
+      );
     } catch (error) {
       unsaved.set(key, state);
       throw error;
@@ -2798,5 +2805,8 @@ export const browserStorage = (key: string): CrmStorage => ({
   clear: async () => {
     unsaved.delete(key);
     window.localStorage.removeItem(key);
+    window.dispatchEvent(
+      new CustomEvent("raijuu:crm-saved", { detail: { key } }),
+    );
   },
 });

@@ -40,9 +40,17 @@ export function useFunnelCurrency(
       const saved = readStoredCurrency(storageKey);
       setCurrency(saved ?? defaultCurrencyForHost(fallback));
     };
+    const onLocalSave = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ key?: string }>).detail;
+      if (!detail?.key || detail.key === storageKey) sync();
+    };
     sync();
     window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
+    window.addEventListener("raijuu:crm-saved", onLocalSave);
+    return () => {
+      window.removeEventListener("storage", sync);
+      window.removeEventListener("raijuu:crm-saved", onLocalSave);
+    };
   }, [storageKey, fallback]);
 
   const formatMoney = useCallback(

@@ -294,8 +294,16 @@ const CHATBOT_CSS = `
 }
 `;
 
-export function DemoChatbot({ config }: { config: DemoChatbotConfig }) {
+export function DemoChatbot({
+  config,
+  pathname,
+}: {
+  config: DemoChatbotConfig;
+  /** Pass `usePathname()` from Next.js so SPA transitions hide/show the widget immediately. */
+  pathname?: string;
+}) {
   const [mounted, setMounted] = useState(false);
+  const [routePath, setRoutePath] = useState<string>("");
   const [hidden, setHidden] = useState(true);
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -310,19 +318,31 @@ export function DemoChatbot({ config }: { config: DemoChatbotConfig }) {
   const timerRef = useRef<number | null>(null);
   const nextId = useRef(1);
 
+  const effectivePath = pathname ?? routePath;
+
   useEffect(() => {
     setMounted(true);
+    setRoutePath(window.location.pathname);
+    const onPopState = () => setRoutePath(window.location.pathname);
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (!mounted) return;
     const params = new URLSearchParams(window.location.search);
     const embed =
       params.get("embed") === "1" ||
       params.get("embed") === "true" ||
       document.documentElement.dataset.funnelEmbed === "1";
-    const path = window.location.pathname;
+    const currentPath = effectivePath || window.location.pathname;
     const onBasic =
       config.hideOnBasic !== false &&
-      (path.endsWith("/basic") || path.includes("/basic/"));
+      (currentPath.endsWith("/basic") || currentPath.includes("/basic/"));
     setHidden(embed || onBasic);
-  }, [config.hideOnBasic]);
+    // Close any open panel cleanly when navigating between pages
+    setOpen(false);
+  }, [mounted, effectivePath, config.hideOnBasic]);
 
   useEffect(() => {
     if (!mounted || hidden) return;
@@ -370,6 +390,27 @@ export function DemoChatbot({ config }: { config: DemoChatbotConfig }) {
       return href;
     }
     return resolveApiUrl(href, config.basePath);
+  }
+
+  function handleCtaClick(e: React.MouseEvent<HTMLAnchorElement>, href: string) {
+    if (/^https?:\/\//i.test(href) || href.startsWith("mailto:") || href.startsWith("tel:")) {
+      return;
+    }
+    const target = resolveHref(href).split("?")[0].split("#")[0].replace(/\/$/, "");
+    const current = (effectivePath || window.location.pathname)
+      .split("?")[0]
+      .split("#")[0]
+      .replace(/\/$/, "");
+    if (target && target === current) {
+      e.preventDefault();
+      setOpen(false);
+      const anchor = document.querySelector("[data-funnel-embed-shell]") ?? document.querySelector("main");
+      if (anchor && "scrollIntoView" in anchor) {
+        anchor.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    }
   }
 
   function submit(text: string) {
@@ -571,7 +612,11 @@ export function DemoChatbot({ config }: { config: DemoChatbotConfig }) {
                   {m.role === "bot" && (m.action || (m.followUps && m.followUps.length > 0)) && (
                     <div className="mt-3 flex flex-wrap gap-2">
                       {m.action && (
-                        <a href={resolveHref(m.action.href)} className="rchat-cta">
+                        <a
+                          href={resolveHref(m.action.href)}
+                          onClick={(e) => handleCtaClick(e, m.action!.href)}
+                          className="rchat-cta"
+                        >
                           {m.action.label}
                           <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                         </a>

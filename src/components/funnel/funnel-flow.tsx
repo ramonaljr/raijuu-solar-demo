@@ -32,6 +32,7 @@ import {
   loadFunnelDraft,
   readBusyEvents,
   saveFunnelDraft,
+  subscribeBusyEvents,
   useFunnelCurrency,
   type SlotDayGroup,
   type SlotOption,
@@ -187,8 +188,8 @@ export function FunnelFlow({
   const [bookedSlot, setBookedSlot] = useState<BookedSlotInfo | null>(null);
 
   useEffect(() => {
-    const localBusy = readBusyEvents(CRM_LOOK.storageKey);
-    const build = (events: typeof localBusy) =>
+    let active = true;
+    const build = (events: ReturnType<typeof readBusyEvents>) =>
       generateUpcomingSlots({
         days: 3,
         times: SLOT_TIMES,
@@ -196,14 +197,19 @@ export function FunnelFlow({
         busyEvents: events,
         tzLabel: "CT",
       });
-    setSlotDays(build(localBusy));
-    let active = true;
-    void fetchLiveBusyEvents(CRM_LOOK.basePath).then((liveBusy) => {
-      if (!active || liveBusy.length === 0) return;
-      setSlotDays(build([...localBusy, ...liveBusy]));
-    });
+    const refresh = () => {
+      const localBusy = readBusyEvents(CRM_LOOK.storageKey);
+      setSlotDays(build(localBusy));
+      void fetchLiveBusyEvents(CRM_LOOK.basePath).then((liveBusy) => {
+        if (!active || liveBusy.length === 0) return;
+        setSlotDays(build([...localBusy, ...liveBusy]));
+      });
+    };
+    refresh();
+    const unsubscribe = subscribeBusyEvents(CRM_LOOK.storageKey, refresh);
     return () => {
       active = false;
+      unsubscribe();
     };
   }, []);
 
@@ -231,6 +237,10 @@ export function FunnelFlow({
   // Persist draft whenever answers change (until submitted)
   useEffect(() => {
     if (!draftHydrated || submission) return;
+    const hasProgress =
+      step > 0 ||
+      [fullName, email, phone, zipCode].some((v) => v.trim().length > 0);
+    if (!hasProgress) return;
     saveFunnelDraft<SolarDraft>(DRAFT_KEY, {
       step,
       propertyType,
@@ -456,11 +466,19 @@ export function FunnelFlow({
     setDirection(-1);
     setStep(0);
     setPreseededNote(null);
+    setPropertyType("residential");
+    setOwnership("owner");
+    setBillTier("200-350");
+    setExactBillUsd(280);
+    setRoofCondition("full-sun-newer");
+    setStorageGoal("backup-and-savings");
+    setTimeline("asap-30d");
     setFullName("");
     setEmail("");
     setPhone("");
     setZipCode("");
     setHoneypot("");
+    setFormErrors({});
     guide.reset();
   }
 
