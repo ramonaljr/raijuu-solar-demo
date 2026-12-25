@@ -82,10 +82,6 @@ function billNumberToTier(bill: number): FunnelBillTier {
   return "600-plus";
 }
 
-function formatUsd(amount: number): string {
-  return `$${Math.round(amount).toLocaleString("en-US")}`;
-}
-
 const DRAFT_KEY = `${CRM_LOOK.storageKey}:funnel-draft`;
 
 const SLOT_TIMES = ["10:00 AM", "1:30 PM", "4:00 PM"] as const;
@@ -297,7 +293,7 @@ export function FunnelFlow({
         const clamped = Math.round(Math.min(1200, Math.max(120, parsed)));
         setExactBillUsd(clamped);
         setBillTier(billNumberToTier(clamped));
-        seededParts.push(`${formatUsd(clamped)}/mo bill`);
+        seededParts.push(`${formatMoney(clamped)}/mo bill`);
       }
     }
 

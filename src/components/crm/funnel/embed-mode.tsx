@@ -40,7 +40,9 @@ export function EmbedModeBridge() {
 
   return (
     <style>{`
-      [data-funnel-chrome] { display: none !important; }
+      [data-funnel-chrome],
+      nav[aria-label="Demo variant switcher"],
+      [aria-label="Demo variant switcher"] { display: none !important; }
       [data-funnel-embed-shell] {
         padding-top: 1rem !important;
         padding-bottom: 1.5rem !important;
